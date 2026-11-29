@@ -15,6 +15,8 @@
  *                           ("reply to a specific message", like Messenger)
  *   duplicate_reviews       admin decisions on "possible duplicate" pairs
  *   report_image_hashes     cached photo fingerprints for duplicate checks
+ *   user_bans               residents banned by the barangay (active ban:
+ *                           liftedAt IS NULL), see partial/bans.php
  *   stats: 'Rejected'       new report status (STAT005, or the next free ID)
  *
  * csEnsureSchema() runs the statements below once per login session. They
@@ -24,7 +26,7 @@
  */
 
 if (!defined("CS_SCHEMA_VERSION")) {
-    define("CS_SCHEMA_VERSION", "2026-11-22b");
+    define("CS_SCHEMA_VERSION", "2026-11-29");
 }
 
 if (!function_exists("csEnsureSchema")) {
@@ -96,6 +98,22 @@ if (!function_exists("csEnsureSchema")) {
                 KEY `idx_duplicate_reviews_barangay` (`barangayID`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
 
+            /* One row per ban; the ban is active while liftedAt IS NULL.
+               Lifted bans are kept as history. No users column is changed. */
+            "CREATE TABLE IF NOT EXISTS `user_bans` (
+                `banID` int(11) NOT NULL AUTO_INCREMENT,
+                `userID` varchar(50) NOT NULL,
+                `barangayID` varchar(50) NOT NULL,
+                `reason` text DEFAULT NULL,
+                `bannedBy` varchar(50) NOT NULL,
+                `bannedAt` datetime NOT NULL,
+                `liftedBy` varchar(50) DEFAULT NULL,
+                `liftedAt` datetime DEFAULT NULL,
+                PRIMARY KEY (`banID`),
+                KEY `idx_user_bans_user` (`userID`, `liftedAt`),
+                KEY `idx_user_bans_barangay` (`barangayID`, `liftedAt`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
             "CREATE TABLE IF NOT EXISTS `report_image_hashes` (
                 `imagePath` varchar(255) NOT NULL,
                 `fileSize` int(11) NOT NULL,
@@ -162,6 +180,11 @@ if (!function_exists("csEnsureSchema")) {
             }
 
             csRejectedStatusID($conn);
+
+            // Database-level ban enforcement (partial/bans.php). A failure here
+            // (e.g. no TRIGGER permission) does not stop the admin site.
+            require_once __DIR__ . "/bans.php";
+            csEnsureBanTriggers($conn);
 
             $_SESSION["cs_schema_version"] = CS_SCHEMA_VERSION;
             return true;

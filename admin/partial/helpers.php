@@ -320,6 +320,16 @@ if (!function_exists("csEscape")) {
         return 'href="' . csEscape("reports.php?open=" . rawurlencode($id)) . '" data-view="' . csEscape($id) . '"';
     }
 
+    /**
+     * The resident's record on the Residents page (users.php?user=ID), found
+     * by their user ID, so residents with the same name are never confused.
+     * Opens the Banned Users list when the resident is banned.
+     */
+    function csResidentUrl($userID): string
+    {
+        return "users.php?user=" . rawurlencode((string) $userID);
+    }
+
     /** Build a URL to $page keeping the given query values (empty ones dropped). */
     function csUrl(string $page, array $query = []): string
     {

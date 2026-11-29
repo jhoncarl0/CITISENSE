@@ -17,11 +17,13 @@ $navAliases = [
 $activePage = $navAliases[$navCurrentPage] ?? $navCurrentPage;
 
 /*
- * Reports that still need action (Pending + Overdue) for this barangay,
- * shown next to "Reports" so urgent work is visible from every page.
+ * New reports waiting for review (Pending, confirmed duplicates not counted),
+ * shown next to "Reports" on every page. Same number as "Reports need your
+ * attention" on the Dashboard (partial/report_counts.php).
  * The avatar is loaded from the same users table the Settings page edits.
  */
 $navNeedsAction = 0;
+$navReportCounts = null;
 $navProfilePic = "";
 $navDuplicateGroups = 0;
 $navUnreadMessages = 0;
@@ -34,20 +36,14 @@ if (
     !empty($_SESSION["barangay_id"])
 ) {
     try {
-        $navStmt = $conn->prepare(
-            "SELECT COUNT(*) AS total
-             FROM reports
-             WHERE barangayID = ?
-               AND statusID IN ('STAT001', 'STAT004')"
-        );
+        require_once __DIR__ . "/overdue.php";
+        require_once __DIR__ . "/report_counts.php";
 
-        if ($navStmt) {
-            $navBarangay = (string) $_SESSION["barangay_id"];
-            $navStmt->bind_param("s", $navBarangay);
-            $navStmt->execute();
-            $navNeedsAction = (int) ($navStmt->get_result()->fetch_assoc()["total"] ?? 0);
-            $navStmt->close();
-        }
+        $navBarangay = (string) $_SESSION["barangay_id"];
+        // Every admin page runs the Overdue check (cheap when nothing is due).
+        csAutoOverdueCheck($conn, $navBarangay, (string) ($_SESSION["admin_id"] ?? ""));
+        $navReportCounts = csReportCounts($conn, $navBarangay); // also used by js/report-live.js (partial/scripts.php)
+        $navNeedsAction = $navReportCounts["new"];
 
         if (!empty($_SESSION["admin_id"])) {
             $navStmt = $conn->prepare(
@@ -171,18 +167,19 @@ $navSections = [
                     <i class="bi <?= csEscape($icon) ?>" aria-hidden="true"></i>
                     <span><?= csEscape($label) ?></span>
 
-                    <?php if ($count > 0): ?>
+                    <?php $isLiveBadge = $href === "reports.php"; /* updated live by js/report-live.js */ ?>
+                    <?php if ($count > 0 || $isLiveBadge): ?>
                         <?php
                         $countHint = [
-                            "reports.php" => [$count . " reports need action (Pending or Overdue)", "need action"],
+                            "reports.php" => [$count . ($count === 1 ? " new report" : " new reports") . " to review", "new to review"],
                             "possible_duplicates.php" => [$count . " groups of possible duplicates to review", "to review"],
                             "messages.php" => [$count . " residents with new messages", "unread"],
                             "announcements.php" => [$count . " announcements with new comments", "with new comments"],
                             "feedback.php" => [$count . " new or updated feedback from residents", "new"],
                         ][$href] ?? [(string) $count, ""];
                         ?>
-                        <span class="cs-nav-count<?= $href === "possible_duplicates.php" ? " is-soft" : "" ?>" title="<?= csEscape($countHint[0]) ?>">
-                            <?= $count ?>
+                        <span class="cs-nav-count<?= $href === "possible_duplicates.php" ? " is-soft" : "" ?>" title="<?= csEscape($countHint[0]) ?>"<?= $isLiveBadge ? ' data-live-badge="new"' : "" ?><?= $count > 0 ? "" : " hidden" ?>>
+                            <span<?= $isLiveBadge ? ' data-live-count="new"' : "" ?>><?= $count ?></span>
                             <span class="cs-sr-only"><?= csEscape($countHint[1]) ?></span>
                         </span>
                     <?php endif; ?>

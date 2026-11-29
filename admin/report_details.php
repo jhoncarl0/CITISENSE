@@ -37,6 +37,10 @@ try {
     $barangayID = (string) $_SESSION["barangay_id"];
     csEnsureSchema($conn);
 
+    // Show the current status: a report whose date passed is Overdue now.
+    require_once __DIR__ . "/partial/overdue.php";
+    csAutoOverdueCheck($conn, $barangayID, (string) $_SESSION["admin_id"]);
+
     $payload = csReportDetailsPayload($conn, $barangayID, [$reportID], csReportContext($conn, $barangayID, true));
 
     if (!isset($payload[$reportID])) {

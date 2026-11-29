@@ -1093,3 +1093,17 @@
 @media (prefers-reduced-motion: reduce) {
     .rp-spinner { animation-duration: 2.4s; }
 }
+
+/* A confirmed duplicate's expected completion date: read-only, from its main report. */
+.rp-inherited-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+    color: var(--cs-navy);
+    font-size: 17px;
+}
+
+.rp-inherited-date i {
+    color: var(--cs-primary);
+}

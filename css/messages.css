@@ -892,3 +892,22 @@ a.msg-quote:hover {
         justify-content: center;
     }
 }
+
+.msg-banned-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-overdue-bg);
+    color: var(--cs-overdue-text);
+    font-size: 13px;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.msg-profile-record {
+    align-self: flex-start;
+    margin-bottom: 12px;
+}

@@ -79,6 +79,13 @@ $stmt->close();
 
 $reports = [];
 
+// Same counting rule as the Dashboard and Reports page: every problem once
+// (confirmed duplicates are counted with their main report), current status.
+require_once __DIR__ . "/partial/overdue.php";
+require_once __DIR__ . "/partial/report_counts.php";
+csAutoOverdueCheck($conn, (string) $barangayID, (string) $_SESSION["admin_id"]);
+[$mainSQL, $mainTypes, $mainParams] = csMainReportsCondition($conn, (string) $barangayID);
+
 $sql = "
     SELECT
         r.reportID,
@@ -103,14 +110,15 @@ $sql = "
     INNER JOIN stats s
         ON r.statusID = s.statusID
 
-    WHERE r.barangayID = ?
+    WHERE r.barangayID = ? AND $mainSQL
 
     ORDER BY r.dateReported DESC
 ";
 
 $stmt = $conn->prepare($sql);
 
-$stmt->bind_param("s", $barangayID);
+$heatParams = [(string) $barangayID, ...$mainParams];
+$stmt->bind_param("s" . $mainTypes, ...$heatParams);
 
 $stmt->execute();
 

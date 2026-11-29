@@ -191,6 +191,8 @@ if (!function_exists("annLoadComments")) {
             "id" => (int) $row["commentID"],
             "announceID" => (int) $row["announceID"],
             "fromBarangay" => $fromBarangay,
+            // Residents' comments link to their record on the Residents page (by user ID).
+            "userID" => $fromBarangay ? "" : (string) ($row["senderID"] ?? ""),
             "name" => $name !== "" ? $name : ($fromBarangay ? "Barangay" : "Resident"),
             "avatar" => csMediaUrl($row["profilePic"] ?? ""),
             "message" => (string) $row["message"],
@@ -239,10 +241,22 @@ if (!function_exists("annLoadComments")) {
         $html = '<li class="' . $classes . '" data-comment-id="' . $comment["id"] . '"'
             . ($isTop ? ' data-root-id="' . $comment["id"] . '"' : '')
             . (!empty($comment["parentID"]) ? ' data-parent-id="' . (int) $comment["parentID"] . '"' : '') . '>';
-        $html .= '<span class="cs-avatar ann-comment-avatar" aria-hidden="true">' . $avatar . '</span>';
+        $residentUrl = !$comment["fromBarangay"] && ($comment["userID"] ?? "") !== "" ? csResidentUrl($comment["userID"]) : "";
+        if ($residentUrl !== "") {
+            // The picture is a second way to the same record: hidden from screen readers and Tab.
+            $html .= '<a class="cs-avatar ann-comment-avatar cs-resident-link" href="' . csEscape($residentUrl) . '" tabindex="-1" aria-hidden="true"'
+                . ' title="Open ' . csEscape($comment["name"]) . ' on the Residents page">' . $avatar . '</a>';
+        } else {
+            $html .= '<span class="cs-avatar ann-comment-avatar" aria-hidden="true">' . $avatar . '</span>';
+        }
         $html .= '<div class="ann-comment-body">';
         $html .= '<div class="ann-comment-head">';
-        $html .= '<strong>' . csEscape($comment["name"]) . '</strong>';
+        if ($residentUrl !== "") {
+            $html .= '<a class="cs-resident-link ann-comment-name" href="' . csEscape($residentUrl) . '"'
+                . ' title="Open ' . csEscape($comment["name"]) . ' on the Residents page"><strong>' . csEscape($comment["name"]) . '</strong></a>';
+        } else {
+            $html .= '<strong>' . csEscape($comment["name"]) . '</strong>';
+        }
         if ($comment["fromBarangay"]) {
             $html .= '<span class="ann-comment-tag">Barangay</span>';
         }

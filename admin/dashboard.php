@@ -13,8 +13,16 @@ if (!isset($_SESSION["admin_id"])) {
 
 require_once __DIR__ . "/../config/database.php";
 require_once __DIR__ . "/partial/helpers.php";
+require_once __DIR__ . "/partial/overdue.php";
+require_once __DIR__ . "/partial/report_counts.php";
 
 $barangayID = (string) ($_SESSION["barangay_id"] ?? "");
+
+// Reports whose expected completion date passed become Overdue before anything is counted.
+csAutoOverdueCheck($conn, $barangayID, (string) $_SESSION["admin_id"]);
+
+// Confirmed duplicates are left out everywhere on this page (same rule as the Reports page).
+[$mainSQL, $mainTypes, $mainParams] = csMainReportsCondition($conn, $barangayID);
 
 // ==========================================
 // GET LOGGED-IN ADMIN'S BARANGAY
@@ -38,28 +46,19 @@ $stmt->close();
 // REPORT STATISTICS
 // ==========================================
 
-$stmt = $conn->prepare(
-    "SELECT
-        COUNT(*) AS totalReports,
-        SUM(CASE WHEN s.statusName = 'Pending' THEN 1 ELSE 0 END) AS pendingReports,
-        SUM(CASE WHEN s.statusName = 'In Progress' THEN 1 ELSE 0 END) AS inProgressReports,
-        SUM(CASE WHEN s.statusName = 'Resolved' THEN 1 ELSE 0 END) AS resolvedReports,
-        SUM(CASE WHEN s.statusName = 'Overdue' THEN 1 ELSE 0 END) AS overdueReports
-     FROM reports r
-     LEFT JOIN stats s ON r.statusID = s.statusID
-     WHERE r.barangayID = ?"
-);
-$stmt->bind_param("s", $barangayID);
-$stmt->execute();
-$statistics = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+/* Same numbers as the Reports page tabs (partial/report_counts.php). */
+$reportCounts = csReportCounts($conn, $barangayID);
 
-$totalReports = (int) ($statistics["totalReports"] ?? 0);
-$pendingReports = (int) ($statistics["pendingReports"] ?? 0);
-$inProgressReports = (int) ($statistics["inProgressReports"] ?? 0);
-$resolvedReports = (int) ($statistics["resolvedReports"] ?? 0);
-$overdueReports = (int) ($statistics["overdueReports"] ?? 0);
-$needsAttention = $pendingReports + $overdueReports;
+$totalReports = $reportCounts["total"];
+$pendingReports = $reportCounts["pending"];
+$inProgressReports = $reportCounts["in-progress"];
+$resolvedReports = $reportCounts["resolved"];
+$overdueReports = $reportCounts["overdue"];
+$rejectedReports = $reportCounts["rejected"];
+$confirmedDuplicates = $reportCounts["duplicates"];
+
+/* "Reports need your attention" = new reports not yet reviewed (same as the menu badge). */
+$needsAttention = $reportCounts["new"];
 
 // ==========================================
 // REPORTS BY CATEGORY
@@ -71,11 +70,13 @@ $stmt = $conn->prepare(
      LEFT JOIN reports r
         ON c.categoryID = r.categoryID
         AND r.barangayID = ?
+        AND $mainSQL
      WHERE c.categoryName <> 'Blocked Drainage'
      GROUP BY c.categoryID, c.categoryName
      ORDER BY reportCount DESC"
 );
-$stmt->bind_param("s", $barangayID);
+$params = [$barangayID, ...$mainParams];
+$stmt->bind_param("s" . $mainTypes, ...$params);
 $stmt->execute();
 $categories = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
@@ -90,11 +91,11 @@ $stmt = $conn->prepare(
      INNER JOIN categories c ON c.categoryID = r.categoryID
      INNER JOIN stats s ON s.statusID = r.statusID
      LEFT JOIN location l ON l.locationID = r.locationID
-     WHERE r.barangayID = ?
+     WHERE r.barangayID = ? AND $mainSQL
      ORDER BY r.dateReported DESC, r.reportID DESC
      LIMIT 5"
 );
-$stmt->bind_param("s", $barangayID);
+$stmt->bind_param("s" . $mainTypes, ...$params);
 $stmt->execute();
 $latestReports = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
@@ -107,12 +108,12 @@ $stmt = $conn->prepare(
     "SELECT r.reportID, r.locationID, l.latitude, l.longitude, l.address
      FROM reports r
      INNER JOIN location l ON r.locationID = l.locationID
-     WHERE r.barangayID = ?
+     WHERE r.barangayID = ? AND $mainSQL
        AND l.latitude IS NOT NULL
        AND l.longitude IS NOT NULL
      ORDER BY r.dateReported DESC"
 );
-$stmt->bind_param("s", $barangayID);
+$stmt->bind_param("s" . $mainTypes, ...$params);
 $stmt->execute();
 $heatmapResult = $stmt->get_result();
 
@@ -137,11 +138,11 @@ $greeting = $hour < 12 ? "Good morning" : ($hour < 18 ? "Good afternoon" : "Good
 $adminFirstName = trim(explode(" ", (string) ($_SESSION["admin_name"] ?? ""))[0] ?? "") ?: "Admin";
 
 $statTiles = [
-    ["Total reports", $totalReports, "bi-file-earmark-text", "primary", "all"],
-    ["Overdue", $overdueReports, "bi-exclamation-triangle-fill", "overdue", "STAT004"],
-    ["Pending", $pendingReports, "bi-hourglass-split", "pending", "STAT001"],
-    ["In Progress", $inProgressReports, "bi-tools", "in-progress", "STAT002"],
-    ["Resolved", $resolvedReports, "bi-check-circle-fill", "resolved", "STAT003"],
+    ["Total reports", $totalReports, "bi-file-earmark-text", "primary", "all", "total"],
+    ["Overdue", $overdueReports, "bi-exclamation-triangle-fill", "overdue", "STAT004", "overdue"],
+    ["Pending", $pendingReports, "bi-hourglass-split", "pending", "STAT001", "pending"],
+    ["In Progress", $inProgressReports, "bi-tools", "in-progress", "STAT002", "in-progress"],
+    ["Resolved", $resolvedReports, "bi-check-circle-fill", "resolved", "STAT003", "resolved"],
 ];
 
 $pageTitle = "Dashboard";
@@ -169,49 +170,59 @@ include __DIR__ . "/partial/head.php";
         <img class="dash-mascot" src="../css/images/mascot-walk-camera.svg" alt="">
     </header>
 
-    <!-- CALL TO ACTION -->
-    <?php if ($needsAttention > 0): ?>
-        <section class="dash-cta" aria-labelledby="ctaHeading">
-            <span class="dash-cta-icon"><i class="bi bi-bell" aria-hidden="true"></i></span>
-            <div class="dash-cta-text">
-                <h2 id="ctaHeading">
-                    <?= number_format($needsAttention) ?> <?= $needsAttention === 1 ? "report needs" : "reports need" ?> your attention
-                </h2>
-                <p>
-                    <?php if ($overdueReports > 0): ?>
-                        <?= $overdueReports ?> overdue and
-                    <?php endif; ?>
-                    
-                    waiting for review.
-                </p>
-            </div>
-            <a class="cs-btn dash-cta-button" href="<?= $overdueReports > 0 && $pendingReports === 0 ? "reports.php?tab=overdue" : "reports.php" ?>">
-                Review Reports
-                <i class="bi bi-arrow-right" aria-hidden="true"></i>
-            </a>
-        </section>
-    <?php else: ?>
-        <section class="cs-alert cs-alert-success">
-            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
-            <div class="cs-alert-body">
-                <strong class="cs-alert-title">You are all caught up.</strong>
-                There are no pending or overdue reports right now.
-            </div>
-        </section>
-    <?php endif; ?>
+    <!-- NEW REPORTS NEEDING REVIEW (same number as the "Reports" menu badge).
+         Both boxes are in the page; js/report-live.js shows the right one when
+         the numbers change, without reloading. -->
+    <section class="dash-cta" aria-labelledby="ctaHeading" data-live-show="new"<?= $needsAttention > 0 ? "" : " hidden" ?>>
+        <span class="dash-cta-icon"><i class="bi bi-bell" aria-hidden="true"></i></span>
+        <div class="dash-cta-text">
+            <h2 id="ctaHeading">
+                <span data-live-count="new"><?= number_format($needsAttention) ?></span>
+                <span data-live-plural="new" data-one="new report needs" data-many="new reports need"><?= $needsAttention === 1 ? "new report needs" : "new reports need" ?></span>
+                your attention
+            </h2>
+            <p>
+                Submitted by residents and waiting for you to accept or reject them.
+                <span data-live-show="overdue"<?= $overdueReports > 0 ? "" : " hidden" ?>>
+                    · <a href="reports.php?tab=overdue" class="dash-cta-link"><span data-live-count="overdue"><?= number_format($overdueReports) ?></span> overdue</a>
+                </span>
+            </p>
+        </div>
+        <a class="cs-btn dash-cta-button" href="reports.php?tab=pending">
+            Review New Reports
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </a>
+    </section>
+    <section class="cs-alert cs-alert-success" data-live-hide="new"<?= $needsAttention > 0 ? " hidden" : "" ?>>
+        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+        <div class="cs-alert-body">
+            <strong class="cs-alert-title">You are all caught up.</strong>
+            There are no new reports waiting for review.
+            <span data-live-show="overdue"<?= $overdueReports > 0 ? "" : " hidden" ?>>
+                <a href="reports.php?tab=overdue"><span data-live-count="overdue"><?= number_format($overdueReports) ?></span> overdue <?= $overdueReports === 1 ? "report" : "reports" ?></a> still need to be finished.
+            </span>
+        </div>
+    </section>
 
     <!-- STATISTICS -->
     <section aria-labelledby="statsHeading">
         <h2 id="statsHeading" class="dash-section-title">Report summary</h2>
+        <p class="dash-section-note">
+            Same numbers as the Reports page. Each problem is counted once: confirmed duplicates are counted with their main report
+            <span data-live-show="duplicates"<?= $confirmedDuplicates > 0 ? "" : " hidden" ?>>(<span data-live-count="duplicates"><?= number_format($confirmedDuplicates) ?></span> not counted separately)</span>.
+        </p>
         <div class="cs-stat-grid dash-stats">
-            <?php foreach ($statTiles as [$label, $value, $icon, $tone, $statusID]): ?>
+            <?php foreach ($statTiles as [$label, $value, $icon, $tone, $statusID, $countKey]): ?>
                 <a class="cs-stat dash-stat" href="<?= csEscape($statusID === "all" ? "reports.php?tab=all" : csUrl("reports.php", ["statusID" => $statusID])) ?>">
                     <!-- The inner box lays itself out by the card's own width (see dashboard.css). -->
                     <span class="dash-stat-inner">
                         <span class="cs-icon-circle cs-tone-<?= $tone ?>"><i class="bi <?= $icon ?>" aria-hidden="true"></i></span>
                         <span class="dash-stat-text">
-                            <span class="cs-stat-value"><?= number_format($value) ?></span>
+                            <span class="cs-stat-value" data-live-count="<?= $countKey ?>"><?= number_format($value) ?></span>
                             <span class="cs-stat-label"><?= csEscape($label) ?></span>
+                            <?php if ($countKey === "total"): ?>
+                                <span class="cs-stat-hint dash-stat-note" data-live-show="rejected"<?= $rejectedReports > 0 ? "" : " hidden" ?>>incl. <span data-live-count="rejected"><?= number_format($rejectedReports) ?></span> rejected</span>
+                            <?php endif; ?>
                         </span>
                     </span>
                 </a>

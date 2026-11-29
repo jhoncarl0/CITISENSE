@@ -387,40 +387,6 @@ if (!function_exists("csFindDuplicatePairs")) {
             }
         }
 
-        /* A report marked as a duplicate always stays grouped with its main report. */
-        $rowsByID = [];
-        foreach ($reports as $report) {
-            $rowsByID[$report["reportID"]] = $report;
-        }
-        foreach ($openLinks as $dupID => $mainID) {
-            if (!isset($rowsByID[$dupID], $rowsByID[$mainID])) {
-                continue;
-            }
-            $key = csPairKey($dupID, $mainID);
-            $found = false;
-            foreach ($pairs as &$pair) {
-                if ($pair["key"] === $key) {
-                    $found = true;
-                    break;
-                }
-            }
-            unset($pair);
-            if (!$found) {
-                [$older, $newer] = strcmp($rowsByID[$dupID]["dateReported"], $rowsByID[$mainID]["dateReported"]) <= 0
-                    ? [$rowsByID[$dupID], $rowsByID[$mainID]]
-                    : [$rowsByID[$mainID], $rowsByID[$dupID]];
-                $pairs[] = [
-                    "key" => $key,
-                    "score" => 100,
-                    "confidence" => "Marked",
-                    "reasons" => ["Marked as duplicate by an administrator"],
-                    "distance" => null,
-                    "older" => $older,
-                    "newer" => $newer,
-                ];
-            }
-        }
-
         usort($pairs, static fn($a, $b) => [$b["score"], $b["newer"]["dateReported"]] <=> [$a["score"], $a["newer"]["dateReported"]]);
 
         return $pairs;

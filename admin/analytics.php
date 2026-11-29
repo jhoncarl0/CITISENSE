@@ -26,6 +26,13 @@ require_once __DIR__ . "/../config/database.php";
 
 $barangayID = $_SESSION["barangay_id"];
 
+// Same counting rule as the Dashboard and Reports page: confirmed duplicates
+// are counted with their main report, statuses are current (Overdue check).
+require_once __DIR__ . "/partial/overdue.php";
+require_once __DIR__ . "/partial/report_counts.php";
+csAutoOverdueCheck($conn, (string) $barangayID, (string) $_SESSION["admin_id"]);
+[$mainSQL, $mainTypes, $mainParams] = csMainReportsCondition($conn, (string) $barangayID);
+
 
 // ==========================================================
 // GET BARANGAY NAME
@@ -201,12 +208,14 @@ if ($endDate === "" && $databaseEndDate !== "") {
 // ==========================================================
 
 $where = [
-    "r.barangayID = ?"
+    "r.barangayID = ?",
+    $mainSQL
 ];
 
-$types = "s";
+$types = "s" . $mainTypes;
 $params = [
-    $barangayID
+    $barangayID,
+    ...$mainParams
 ];
 
 
@@ -343,12 +352,13 @@ $sql = "
         AND r.barangayID = ?
 ";
 
-$statusWhere = [];
+$statusWhere = [$mainSQL];
 
-$statusTypes = "s";
+$statusTypes = "s" . $mainTypes;
 
 $statusParams = [
-    $barangayID
+    $barangayID,
+    ...$mainParams
 ];
 
 

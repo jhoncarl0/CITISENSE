@@ -21,6 +21,10 @@ require_once __DIR__ . "/partial/report_details.php";
 $barangayID = (string) $_SESSION["barangay_id"];
 $schemaReady = csEnsureSchema($conn);
 
+// Reports whose expected completion date passed become Overdue before the lists are read.
+require_once __DIR__ . "/partial/overdue.php";
+csAutoOverdueCheck($conn, $barangayID, (string) $_SESSION["admin_id"]);
+
 function reportsPrepare(mysqli $conn, string $sql): mysqli_stmt
 {
     $stmt = $conn->prepare($sql);
@@ -343,7 +347,7 @@ include __DIR__ . "/partial/head.php";
                 >
                     <i class="bi <?= $info["icon"] ?>" aria-hidden="true"></i>
                     <?= csEscape($info["label"]) ?>
-                    <span class="rp-tab-count"><?= number_format($tabCounts[$key]) ?></span>
+                    <span class="rp-tab-count"<?= !$hasFilters ? ' data-live-count="' . ($key === "all" ? "total" : $key) . '"' : "" ?>><?= number_format($tabCounts[$key]) ?></span>
                 </a>
             <?php endforeach; ?>
         </nav>
