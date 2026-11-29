@@ -571,8 +571,16 @@ try {
     | LINKED DUPLICATES TAKE THE SAME DATE AND STATUS
     |--------------------------------------------------------------------------
     */
-    foreach (csSyncLinkedDuplicates($conn, $barangayID, $reportID, $adminID) as $linkedID) {
-        $updatedStatusReportIDs[] = $linkedID;
+    // Every report whose date changed here passes it on to its confirmed duplicates.
+    $syncedMains = [];
+    foreach (array_merge([$reportID], array_map(static fn($r) => (string) $r["reportID"], $cycle["reports"])) as $mainID) {
+        if (isset($syncedMains[$mainID])) {
+            continue;
+        }
+        $syncedMains[$mainID] = true;
+        foreach (csSyncLinkedDuplicates($conn, $barangayID, $mainID, $adminID) as $linkedID) {
+            $updatedStatusReportIDs[] = $linkedID;
+        }
     }
 
     /*

@@ -326,9 +326,21 @@
                 el("div", { class: "cs-alert-body" }, "This report was rejected. See the reason in the history below. If this was a mistake, choose Restore to New."));
         }
 
-        /* Target date (accepted first reports only) */
+        /* Target date (accepted first reports only). A confirmed duplicate has no
+           date of its own: it always uses its main report's date (read-only here,
+           and the server refuses a separate date). */
         let timelineBlock = null;
-        if (report.isOriginal && (report.statusID === IN_PROGRESS || report.statusID === OVERDUE)) {
+        if (report.linkedTo) {
+            timelineBlock = el("section", { class: "rp-section rp-timeline-inherited" },
+                el("h4", { text: "Expected completion date" }),
+                el("p", { class: "rp-inherited-date" }, icon("bi-calendar-check"),
+                    el("strong", { text: report.timeline || "Not set yet" })),
+                el("p", { class: "cs-subtle" },
+                    "Inherited from main report " + report.linkedTo + ". It changes automatically when the main report's date changes, " +
+                    "and this report becomes Overdue together with it. To change the date, open the main report. "),
+                el("button", { type: "button", class: "rp-link-btn", "data-view": report.linkedTo }, "Open main report " + report.linkedTo)
+            );
+        } else if (report.isOriginal && (report.statusID === IN_PROGRESS || report.statusID === OVERDUE)) {
             // Not earlier than the day the report was accepted.
             const input = el("input", { type: "datetime-local", id: "rpTimeline", class: "cs-input", value: report.timelineInput, min: report.timelineMin });
             const save = el("button", { type: "submit", class: "cs-btn cs-btn-secondary" }, "Save Date");
@@ -496,7 +508,7 @@
             ),
             el("section", { class: "rp-section" },
                 el("dl", { class: "rp-rows" },
-                    report.timeline ? row("Expected completion", report.timeline) : null,
+                    report.timeline ? row(report.linkedTo ? "Expected completion (from " + report.linkedTo + ")" : "Expected completion", report.timeline) : null,
                     row("Resident", report.resident),
                     row("Email", report.email ? el("a", { href: "mailto:" + report.email, text: report.email }) : null),
                     row("Contact number", report.contact ? el("a", { href: "tel:" + report.contact.replace(/[^0-9+]/g, ""), text: report.contact }) : null)

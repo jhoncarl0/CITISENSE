@@ -406,6 +406,10 @@ optional comment (table `report_feedback`, written by the mobile API). The admin
   `database/update_admin_email_2026_11.sql` once to change `07dablo.christille@gmail.com` to
   `brgyduljo.fatima@gmail.com` (only that admin account). If the **mobile API's** mail settings
   (sender / SMTP user on Railway) use the old address, change them there too.
+* The admin's **name** is also only in `users`: run `database/update_admin_name_2026_11.sql` once to
+  change "Christille Dablo" to **Duljo-Fatima Admin** (first name `Duljo-Fatima`, last name `Admin`;
+  only the admin account with that name). Log out and in again to see the new name in the sidebar
+  and the Dashboard greeting.
 
 ### Layout
 * **Dropdowns**: every `select.cs-select` becomes the same custom dropdown on every device (iPhone
@@ -435,3 +439,78 @@ No database table or column was changed.
   numbers, a second tap on the same spot opens the list, tapping empty map closes the numbers.
 * The tooltip always stays inside the map: below the spot when there is no room above, moved sideways
   near the left/right edges, and moved over the spot on very small maps.
+
+## Duplicates' dates, automatic Overdue, accurate counts, banning residents (29 Nov 2026)
+
+### Confirmed duplicates use their main report's date
+* A confirmed duplicate (marked on Possible Duplicates) has **no date of its own**. Its details panel shows
+  "Expected completion date … Inherited from main report …" with a link to the main report, and no date form.
+  The server refuses a separate date (`update_report_timeline.php`, 409).
+* Saving the main report's date copies it to all its confirmed duplicates in the same transaction, also for
+  the duplicates of the repeat reports at the same place. Its status (including Overdue) follows the main
+  report too. Reports that are only *possible* duplicates keep their own date until they are confirmed.
+
+### Automatic Overdue (`admin/partial/overdue.php`)
+* A report becomes **Overdue** when it is In Progress, has a real expected completion date (not the
+  placeholder the app fills in at submission), and that date and time has passed. Repeat reports at the same
+  place and confirmed duplicates change with it. Each change gets a history entry and a notification.
+  Resolved and Rejected reports are never touched. A new date before the deadline simply moves the deadline;
+  a new date on an Overdue report moves it back to In Progress (as before).
+* Fixed: a report accepted **without** a date was treated as already overdue by the old check
+  (`overdue_reports.php`), which was never called. The old endpoint now uses the shared check.
+* When it runs:
+  1. on every admin page (one quick query when nothing is due);
+  2. **every minute while an admin page is open**: `js/report-live.js` calls `admin/report_counts.php`, which
+     runs the check and returns fresh counts. Numbers update without reloading; the Reports page refreshes its
+     list by itself (or shows a "Refresh the list" notice if the admin is busy in a dialog);
+  3. **from the scheduled job `cron/check_overdue.php`**, so statuses are right in the mobile app even when no
+     administrator is logged in. Set up ONE of:
+     * a cron command every 5 minutes: `php cron/check_overdue.php` (Railway: a service with a Cron Schedule
+       `*/5 * * * *` and this start command, same environment variables as the admin site);
+     * an always-running worker: `php cron/check_overdue.php --loop=60`;
+     * a web scheduler (e.g. cron-job.org): set `CS_CRON_TOKEN` on the admin site and call
+       `https://<admin-site>/cron/check_overdue.php?token=<CS_CRON_TOKEN>`. Without `CS_CRON_TOKEN` the web
+       route answers 404.
+  * **Database Check** shows how many reports are due right now.
+
+### One set of counts (`admin/partial/report_counts.php`)
+* Dashboard summary cards, "Reports need your attention", the **Reports** menu badge, the Reports page tabs,
+  the Issue Map and Analytics now count reports the same way: every problem once, under its current status.
+  **Confirmed duplicates are not counted separately** (they are inside their main report).
+  Total = the Reports page's All tab (it includes Rejected; the Total card says "incl. N rejected").
+* **New reports** = Pending reports (submitted, not yet accepted, rejected or marked as duplicate). The
+  attention box and the menu badge show this same number and link to the New tab; Overdue reports are
+  mentioned separately in the box. Both update every minute without reloading.
+
+### Banning residents (Residents page)
+* **Ban User** / **Unban User** with a confirmation dialog (optional reason for the barangay's records).
+  Residents page has two lists: **Residents** (not banned) and **Banned Users** (date, by whom, reason).
+  Endpoint: `admin/user_ban.php` (admin of the same barangay, residents only, JSON only).
+* Stored in the new table **`user_bans`** (one row per ban, active while `liftedAt IS NULL`; lifted bans
+  are kept). No column of `users` is changed and nothing is deleted.
+* **Database enforcement:** triggers (`cs_ban_guard_*`) refuse new reports, report messages, general messages,
+  announcement comments and report feedback from a banned resident with
+  "Your CitiSense account has been banned by the barangay. Please contact your barangay office."
+  (MySQL error 1644, SQLSTATE 45000). The admin site creates them automatically; Database Check shows their
+  status; `database/user_bans_2026_11.sql` creates them by hand if the site's database user lacks the
+  TRIGGER permission.
+* **Mobile API (separate project, not in this repository) — still to do:** refuse the **login** and every
+  **authenticated request** of a banned resident, with the message above. Add after the password check in
+  the login, and in the shared check used by authenticated endpoints:
+
+  ```php
+  $stmt = $conn->prepare("SELECT 1 FROM user_bans WHERE userID = ? AND liftedAt IS NULL LIMIT 1");
+  $stmt->bind_param("s", $userID);
+  $stmt->execute();
+  if ($stmt->get_result()->fetch_assoc()) {
+      http_response_code(403);
+      echo json_encode(["success" => false, "banned" => true,
+          "message" => "Your CitiSense account has been banned by the barangay. Please contact your barangay office."]);
+      exit;
+  }
+  ```
+  Until then, a banned resident can still log in and read in the app, but cannot send anything (triggers).
+* **Links to a resident's record:** on Announcements (comments and replies) and Messages (conversation header,
+  messages, Profile panel), a resident's name or picture opens `users.php?user=<userID>`: the right list
+  (Residents or Banned Users), the right page, with the row highlighted. Found by user ID, never by name. The
+  conversation list on Messages still opens the conversation.

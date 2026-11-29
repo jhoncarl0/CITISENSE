@@ -452,3 +452,18 @@
         margin-top: 12px;
     }
 }
+
+.dash-section-note {
+    margin: -8px 0 14px;
+    color: var(--cs-subtle);
+    font-size: 15px;
+}
+
+.dash-cta-link {
+    color: inherit;
+    font-weight: 700;
+}
+
+.dash-stat-note {
+    font-size: 13px;
+}

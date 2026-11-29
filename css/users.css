@@ -100,3 +100,124 @@
         width: 100%;
     }
 }
+
+/* Residents / Banned Users lists ------------------------------------------- */
+
+.users-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 16px 20px 0;
+    border-bottom: 1px solid var(--cs-border);
+}
+
+.users-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 50px;
+    padding: 0 16px;
+    border-bottom: 3px solid transparent;
+    color: var(--cs-muted);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.users-tab:hover {
+    color: var(--cs-navy);
+}
+
+.users-tab.is-active {
+    border-bottom-color: var(--cs-primary);
+    color: var(--cs-primary);
+}
+
+.users-tab.is-banned.is-active {
+    border-bottom-color: var(--cs-danger);
+    color: var(--cs-overdue-text);
+}
+
+.users-tab-count {
+    min-width: 28px;
+    padding: 2px 9px;
+    border-radius: var(--cs-radius-pill);
+    background: #eef2f7;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.users-tab.is-active .users-tab-count {
+    background: var(--cs-primary);
+    color: #fff;
+}
+
+.users-tab.is-banned.is-active .users-tab-count {
+    background: var(--cs-danger);
+}
+
+.users-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.users-banned-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 1px 8px;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-overdue-bg);
+    color: var(--cs-overdue-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.users-ban-date {
+    display: block;
+}
+
+.users-ban-reason {
+    display: block;
+    margin-top: 4px;
+    color: var(--cs-muted);
+    font-size: 14px;
+    font-style: italic;
+    overflow-wrap: anywhere;
+}
+
+/* The resident opened from Announcements / Messages (?user=ID). */
+.users-table tr.is-highlighted td {
+    background: var(--cs-primary-softer);
+}
+
+.users-table tr.is-highlighted td:first-child {
+    box-shadow: inset 4px 0 0 var(--cs-primary);
+}
+
+.users-table tr.is-highlighted:focus {
+    outline: none;
+}
+
+@media (max-width: 640px) {
+    .users-tabs {
+        padding: 10px 10px 0;
+    }
+
+    .users-tab {
+        flex: 1;
+        justify-content: center;
+        padding: 0 8px;
+    }
+
+    .users-action-row {
+        justify-content: stretch;
+    }
+
+    .users-action-row .cs-btn {
+        flex: 1;
+    }
+}

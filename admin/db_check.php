@@ -71,6 +71,32 @@ dbCheck($checks, "Time zones (stored vs. shown)", function () use ($conn, $baran
     return $text . ". If a report you just sent shows the wrong time, compare it with your clock and see config/timezone.php.";
 });
 
+dbCheck($checks, "Banned residents: database protection", function () use ($conn) {
+    require_once __DIR__ . "/partial/bans.php";
+    $status = csEnsureBanTriggers($conn);
+    $problems = array_filter($status, static fn($s) => str_starts_with($s, "error"));
+    $active = array_keys(array_filter($status, static fn($s) => $s === "ok"));
+    $text = count($active) . " active: " . ($active ? implode(", ", $active) : "none");
+    $skipped = array_filter($status, static fn($s) => str_starts_with($s, "skipped"));
+    if ($skipped) {
+        $text .= " · skipped (table not there yet): " . implode(", ", array_keys($skipped));
+    }
+    if ($problems) {
+        throw new RuntimeException($text . " · could not create: " . implode("; ", array_map(
+            static fn($k, $v) => $k . " (" . $v . ")", array_keys($problems), $problems
+        )) . ". Run database/user_bans_2026_11.sql as a database user with the TRIGGER permission.");
+    }
+    return $text . ". New reports, messages, comments and feedback from banned residents are refused by the database.";
+});
+
+dbCheck($checks, "Automatic Overdue check", function () use ($conn, $barangayID) {
+    require_once __DIR__ . "/partial/overdue.php";
+    $due = csOverdueCandidates($conn, $barangayID);
+    return count($due) === 0
+        ? "Nothing is past its expected completion date (the check runs on every admin page and from cron/check_overdue.php)."
+        : count($due) . " report(s) due now: " . implode(", ", $due);
+});
+
 dbCheck($checks, "GD picture library (resizing pictures, photo comparison)", function () {
     if (!function_exists("imagecreatefromjpeg") || !function_exists("imagecreatefrompng")) {
         throw new RuntimeException("GD is not enabled. In XAMPP, open php.ini, remove the ; before extension=gd, then restart Apache.");

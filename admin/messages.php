@@ -65,12 +65,25 @@ $unreadTotal = count(array_filter($threads, static fn($t) => $t["unread"] > 0));
 $listQuery = ["search" => $search];
 
 /* Small round avatar: photo or first letter. */
-function msgAvatar(string $name, string $avatar, string $class = ""): string
+function msgAvatar(string $name, string $avatar, string $class = "", string $href = ""): string
 {
     $inner = $avatar !== ""
         ? '<img src="' . csEscape($avatar) . '" alt="">'
         : csEscape(strtoupper(mb_substr($name, 0, 1)));
+    if ($href !== "") {
+        // Same record as the linked name next to it: hidden from screen readers and Tab.
+        return '<a class="cs-avatar cs-resident-link ' . $class . '" href="' . csEscape($href) . '" tabindex="-1" aria-hidden="true"'
+            . ' title="Open ' . csEscape($name) . ' on the Residents page">' . $inner . '</a>';
+    }
     return '<span class="cs-avatar ' . $class . '" aria-hidden="true">' . $inner . '</span>';
+}
+
+/* The open conversation's resident on the Residents page (by user ID), and their ban. */
+$residentUrl = $conversation ? csResidentUrl($conversation["userID"]) : "";
+$residentBan = null;
+if ($conversation) {
+    require_once __DIR__ . "/partial/bans.php";
+    $residentBan = csActiveBan($conn, (string) $conversation["userID"]);
 }
 
 $pageTitle = "Messages";
@@ -175,9 +188,14 @@ include __DIR__ . "/partial/head.php";
                         <i class="bi bi-arrow-left" aria-hidden="true"></i> All conversations
                     </a>
                     <div class="msg-thread-heading">
-                        <?= msgAvatar($conversation["name"], $conversation["avatar"], "msg-profile-avatar") ?>
+                        <?= msgAvatar($conversation["name"], $conversation["avatar"], "msg-profile-avatar", $residentUrl) ?>
                         <div>
-                            <h2><?= csEscape($conversation["name"]) ?></h2>
+                            <h2>
+                                <a class="cs-resident-link" href="<?= csEscape($residentUrl) ?>" title="Open <?= csEscape($conversation["name"]) ?> on the Residents page"><?= csEscape($conversation["name"]) ?></a>
+                                <?php if ($residentBan): ?>
+                                    <span class="msg-banned-tag"><i class="bi bi-slash-circle" aria-hidden="true"></i> Banned</span>
+                                <?php endif; ?>
+                            </h2>
                             <p>
                                 Resident
                                 · <?= count($conversation["reports"]) ?> <?= count($conversation["reports"]) === 1 ? "report" : "reports" ?>
@@ -202,6 +220,10 @@ include __DIR__ . "/partial/head.php";
                                 <i class="bi bi-x-lg" aria-hidden="true"></i>
                             </button>
                         </div>
+                        <a class="cs-btn cs-btn-secondary cs-btn-sm msg-profile-record" href="<?= csEscape($residentUrl) ?>">
+                            <i class="bi bi-person-gear" aria-hidden="true"></i>
+                            <?= $residentBan ? "Open in Banned Users" : "Open in Residents (ban / unban)" ?>
+                        </a>
                         <dl class="msg-profile-rows">
                             <div>
                                 <dt><i class="bi bi-envelope" aria-hidden="true"></i> Email</dt>
@@ -263,7 +285,7 @@ include __DIR__ . "/partial/head.php";
                              data-name="<?= csEscape($senderLabel) ?>"
                              data-preview="<?= csEscape(csReplyPreview($message["message"])) ?>">
                             <?php if (!$message["fromBarangay"]): ?>
-                                <?= msgAvatar($message["name"], $message["avatar"], "msg-avatar") ?>
+                                <?= msgAvatar($message["name"], $message["avatar"], "msg-avatar", $residentUrl) ?>
                             <?php endif; ?>
                             <div class="msg-bubble-wrap">
                             <?php if ($message["replyTo"]): ?>
@@ -278,7 +300,11 @@ include __DIR__ . "/partial/head.php";
                             <?php endif; ?>
                             <div class="msg-bubble">
                                 <span class="msg-sender">
-                                    <?= csEscape($message["fromBarangay"] ? "Barangay (" . $message["name"] . ")" : $message["name"]) ?>
+                                    <?php if ($message["fromBarangay"]): ?>
+                                        <?= csEscape("Barangay (" . $message["name"] . ")") ?>
+                                    <?php else: ?>
+                                        <a class="cs-resident-link" href="<?= csEscape($residentUrl) ?>"><?= csEscape($message["name"]) ?></a>
+                                    <?php endif; ?>
                                     <time><?= csEscape(csDate($message["at"], "g:i A")) ?></time>
                                 </span>
                                 <?php if ($message["reportLabel"] !== ""): ?>
