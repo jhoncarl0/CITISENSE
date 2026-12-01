@@ -425,7 +425,7 @@ Dates in the database are in **UTC**; the admin site shows **Philippine time (UT
 ### K-01 Ban a resident
 * **Steps:** Residents › **Ban User** on a resident › read the dialog › type a reason › **Ban User**.
 * **Expected:** Message "… was banned and moved to Banned Users…". The resident is gone from **Residents**
-  (its number −1), and listed under **Banned Users** (+1) with the date/time, "by <admin>" and the reason.
+  (its number −1), and listed under **Banned Users** (+1) with the date/time, the admin who banned them, and the reason.
 * Result:
 
 ### K-02 Cancel does nothing
