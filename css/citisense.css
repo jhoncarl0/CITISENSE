@@ -2015,18 +2015,6 @@ a.cs-avatar.cs-resident-link:hover {
     gap: 8px 12px;
 }
 
-/* Download Summary from Analytics: the view being downloaded. */
-.cs-download-view {
-    display: flex;
-    gap: 8px;
-    margin: 0 0 14px;
-    padding: 10px 12px;
-    border-radius: var(--cs-radius-sm);
-    background: var(--cs-primary-softer);
-    color: var(--cs-navy);
-    overflow-wrap: anywhere;
-}
-
 /* Pop-up windows (Dec 2026) -------------------------------------------------
  * Every dialog is a centred box sized to its content, on every screen:
  *   default 520 px wide, small (.cs-modal-sm) 420 px, always 16 px away from

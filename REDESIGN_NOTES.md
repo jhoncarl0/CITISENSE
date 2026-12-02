@@ -538,17 +538,14 @@ No database table or column was changed.
 
 ## Downloads, pop-ups and photos (2 Dec 2026)
 
-### Downloaded summary = what the page shows
-* **Download Summary** is now on the **Dashboard** (opens with "All time") and **Analytics** (exactly the view
-  on screen: its dates, type of issue and status), as well as Reports. The dialog is shared
-  (`admin/partial/download_summary.php`); the Reports/Dashboard periods gained **All time**.
-* `admin/export_reports.php` counts like the pages (`partial/report_counts.php`): confirmed duplicates are
-  counted with their main report, totals and statuses include every type of issue, statuses are current
-  (the automatic Overdue check runs first) and days are Philippine days. The "by type of issue" table follows
-  its page: all types from Analytics, without Blocked Drainage for Dashboard/Reports periods (like the
-  Dashboard list). The report list in the file has exactly the reports in the total.
-  **Change from 23 Nov:** Blocked Drainage reports were left out of the downloaded totals; they are now
-  counted, because the Dashboard and Analytics totals count them.
+### Downloaded summary uses the same numbers as the pages
+* **Download Summary** stays on the Reports page only, with the same dialog and periods as before.
+* `admin/export_reports.php` now counts like the Dashboard and Analytics (`partial/report_counts.php`):
+  confirmed duplicates are counted with their main report, the total and the status counts include every
+  type of issue, and statuses are current (the automatic Overdue check runs first). The report list in the
+  file has exactly the reports in the total. The "by type of issue" table still leaves out Blocked Drainage.
+  **Change from 23 Nov:** Blocked Drainage reports are now counted in the downloaded total and status counts,
+  because the Dashboard and Analytics totals count them.
 * The PDF / Word / CSV layouts are unchanged.
 
 ### Pop-up windows

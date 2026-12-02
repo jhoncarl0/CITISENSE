@@ -58,123 +58,58 @@ $barangayID = (string) $_SESSION['barangay_id'];
 
 
 /*
- * WHAT IS EXPORTED: the same numbers the administrator sees.
- *   source=analytics                 the Analytics view: start_date, end_date,
- *                                    categoryID, statusID (Philippine days)
- *   period=all                       everything (the Dashboard's Report summary)
- *   period=day|3months|6months|year  that period, up to now
- *
  * Counting rules (the same as the Dashboard, Analytics and the Reports page,
- * partial/report_counts.php):
+ * partial/report_counts.php), so the file's numbers match what the pages show:
  *   - every problem once: confirmed duplicates are counted with their main report;
- *   - totals and status counts include every type of issue;
- *   - the "by type of issue" table follows the page it matches: from Analytics
- *     it lists every type (like Analytics' "Reports by type of issue"); for the
- *     Dashboard / Reports periods it leaves out Blocked Drainage (like the
- *     Dashboard's list). Percentages are shares of the same total the pages show;
+ *   - totals and status counts include every type of issue, like the pages' totals;
+ *     the "by type of issue" table leaves out Blocked Drainage, as before;
  *   - current statuses: the automatic Overdue check runs first.
  */
-require_once __DIR__ . '/partial/helpers.php';
 require_once __DIR__ . '/partial/overdue.php';
 require_once __DIR__ . '/partial/report_counts.php';
 
 csAutoOverdueCheck($conn, $barangayID, (string) $_SESSION['admin_id']);
 
+$period = strtolower((string) ($_GET['period'] ?? ''));
+
 $periodOptions = [
     'day' => 'Within the Day',
     '3months' => 'Every 3 Months',
     '6months' => 'Every 6 Months',
-    'year' => 'Yearly',
-    'all' => 'All Time'
+    'year' => 'Yearly'
 ];
 
-$source = ($_GET['source'] ?? '') === 'analytics' ? 'analytics' : 'period';
-$period = strtolower((string) ($_GET['period'] ?? ''));
-$now = new DateTimeImmutable('now');
-$start = null;                          // null = no lower bound
-$endDate = $now->modify('+1 second');   // null = no upper bound
-$filterCategory = '';
-$filterStatus = '';
-
-$isDay = static fn(string $value): bool =>
-    (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)
-    && checkdate((int) substr($value, 5, 2), (int) substr($value, 8, 2), (int) substr($value, 0, 4));
-
-if ($source === 'analytics') {
-    $from = trim((string) ($_GET['start_date'] ?? ''));
-    $to = trim((string) ($_GET['end_date'] ?? ''));
-    $from = $isDay($from) ? $from : '';
-    $to = $isDay($to) ? $to : '';
-    if ($from !== '' && $to !== '' && $from > $to) {
-        [$from, $to] = [$to, $from];
-    }
-    $start = $from !== '' ? new DateTimeImmutable($from . ' 00:00:00') : null;
-    $endDate = $to !== '' ? (new DateTimeImmutable($to . ' 00:00:00'))->modify('+1 day') : null;
-
-    $wanted = trim((string) ($_GET['categoryID'] ?? ''));
-    if ($wanted !== '') {
-        $stmt = $conn->prepare('SELECT categoryID, categoryName FROM categories WHERE categoryID = ? LIMIT 1');
-        $stmt->bind_param('s', $wanted);
-        $stmt->execute();
-        $found = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        if ($found) {
-            $filterCategory = (string) $found['categoryID'];
-            $filterCategoryName = (string) $found['categoryName'];
-        }
-    }
-    $wanted = trim((string) ($_GET['statusID'] ?? ''));
-    if ($wanted !== '') {
-        $stmt = $conn->prepare('SELECT statusID, statusName FROM stats WHERE statusID = ? LIMIT 1');
-        $stmt->bind_param('s', $wanted);
-        $stmt->execute();
-        $found = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        if ($found) {
-            $filterStatus = (string) $found['statusID'];
-            $filterStatusName = (string) $found['statusName'];
-        }
-    }
-
-    $period = 'analytics';
-    $labelParts = [($start ? $start->format('M j, Y') : 'First report') . ' – ' . ($to !== '' ? (new DateTimeImmutable($to))->format('M j, Y') : 'today')];
-    if ($filterCategory !== '') {
-        $labelParts[] = $filterCategoryName;
-    }
-    if ($filterStatus !== '') {
-        $labelParts[] = $filterStatusName;
-    }
-    $periodLabel = 'Analytics view (' . implode(' · ', $labelParts) . ')';
-} else {
-    if (!array_key_exists($period, $periodOptions)) {
-        http_response_code(400);
-        exit('Invalid reporting period.');
-    }
-    switch ($period) {
-        case 'day':
-            $start = $now->setTime(0, 0, 0);
-            $endDate = $start->modify('+1 day');
-            break;
-        case '3months':
-            $start = $now->modify('-3 months');
-            break;
-        case '6months':
-            $start = $now->modify('-6 months');
-            break;
-        case 'year':
-            $start = $now->modify('-1 year');
-            break;
-        case 'all':
-            $start = null;
-            $endDate = null;
-            break;
-    }
-    $periodLabel = $periodOptions[$period];
+if (!array_key_exists($period, $periodOptions)) {
+    http_response_code(400);
+    exit('Invalid reporting period.');
 }
 
+$now = new DateTimeImmutable('now');
+
+$endDate = $now->modify('+1 second');
+
+switch ($period) {
+    case 'day':
+        $start = $now->setTime(0, 0, 0);
+        $endDate = $start->modify('+1 day');
+        break;
+    case '3months':
+        $start = $now->modify('-3 months');
+        break;
+    case '6months':
+        $start = $now->modify('-6 months');
+        break;
+    case 'year':
+        $start = $now->modify('-1 year');
+        break;
+}
+
+$periodLabel = $periodOptions[$period];
 $monthLabel = $periodLabel;
-$rangeStartLabel = $start ? $start->format('F d, Y h:i A') : 'First report';
-$rangeEndLabel = $endDate ? $endDate->modify('-1 second')->format('F d, Y h:i A') : $now->format('F d, Y h:i A');
+$rangeStartLabel = $start->format('F d, Y h:i A');
+$rangeEndLabel = $period === 'day'
+    ? $endDate->modify('-1 second')->format('F d, Y h:i A')
+    : $now->format('F d, Y h:i A');
 $rangeEnd = $rangeEndLabel;
 $generatedAt = $now->format('F d, Y h:i A');
 $filename = 'CitiSense_Analytics_' . $period . '_' . $now->format('Y_m_d_His');
@@ -184,27 +119,11 @@ $filename = 'CitiSense_Analytics_' . $period . '_' . $now->format('Y_m_d_His');
 $filterSQL = 'r.barangayID = ? AND ' . $mainSQL;
 $filterTypes = 's' . $mainTypes;
 $filterParams = [$barangayID, ...$mainParams];
-if ($start) {
-    // The period is in Philippine time; report dates are stored in the database timezone.
-    $filterSQL .= ' AND r.dateReported >= ?';
-    $filterTypes .= 's';
-    $filterParams[] = $start->setTimezone(csDbTimezone())->format('Y-m-d H:i:s');
-}
-if ($endDate) {
-    $filterSQL .= ' AND r.dateReported < ?';
-    $filterTypes .= 's';
-    $filterParams[] = $endDate->setTimezone(csDbTimezone())->format('Y-m-d H:i:s');
-}
-if ($filterCategory !== '') {
-    $filterSQL .= ' AND r.categoryID = ?';
-    $filterTypes .= 's';
-    $filterParams[] = $filterCategory;
-}
-if ($filterStatus !== '') {
-    $filterSQL .= ' AND r.statusID = ?';
-    $filterTypes .= 's';
-    $filterParams[] = $filterStatus;
-}
+// The period is in Philippine time; report dates are stored in the database timezone.
+$filterSQL .= ' AND r.dateReported >= ? AND r.dateReported < ?';
+$filterTypes .= 'ss';
+$filterParams[] = $start->setTimezone(csDbTimezone())->format('Y-m-d H:i:s');
+$filterParams[] = $endDate->setTimezone(csDbTimezone())->format('Y-m-d H:i:s');
 
 /** Run a query that contains $filterSQL once, with its parameters. */
 $exportQuery = static function (string $sql, string $extraTypes = '', array $extraParams = []) use ($conn, $filterTypes, $filterParams): array {
@@ -276,17 +195,14 @@ $barangayName = $barangay['barangayName'];
 $monthlyTotal = (int) ($exportQuery('SELECT COUNT(*) AS total FROM reports r WHERE ' . $filterSQL)[0]['total'] ?? 0);
 $allTimeTotal = $monthlyTotal;
 
-/* BY TYPE OF ISSUE (see above: Analytics lists every type, the Dashboard leaves out Blocked Drainage) */
-$typeCondition = $source === 'analytics' ? '1 = 1' : 'LOWER(TRIM(c.categoryName)) <> \'blocked drainage\'';
+/* BY TYPE OF ISSUE (Blocked Drainage left out, as before) */
 $categoryRows = $exportQuery(
     'SELECT c.categoryID, c.categoryName, COUNT(r.reportID) AS monthlyCount
      FROM categories c
      LEFT JOIN reports r ON r.categoryID = c.categoryID AND ' . $filterSQL . '
-     WHERE ' . $typeCondition . ($filterCategory !== '' ? ' AND c.categoryID = ?' : '') . '
+     WHERE LOWER(TRIM(c.categoryName)) <> \'blocked drainage\'
      GROUP BY c.categoryID, c.categoryName
-     ORDER BY c.categoryName ASC',
-    $filterCategory !== '' ? 's' : '',
-    $filterCategory !== '' ? [$filterCategory] : []
+     ORDER BY c.categoryName ASC'
 );
 
 /* BY STATUS */

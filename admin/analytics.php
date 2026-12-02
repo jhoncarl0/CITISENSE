@@ -744,12 +744,6 @@ include __DIR__ . "/partial/head.php";
                 <?= csEscape($barangayName) ?>
             </span>
         </div>
-        <div class="cs-page-actions">
-            <button type="button" class="cs-btn cs-btn-ghost" data-modal-open="downloadReportModal">
-                <i class="bi bi-download" aria-hidden="true"></i>
-                Download Summary
-            </button>
-        </div>
     </header>
 
     <!-- FILTERS -->
@@ -893,19 +887,6 @@ include __DIR__ . "/partial/head.php";
     <?php include __DIR__ . "/partial/footer.php"; ?>
 </main>
 
-<?php
-/* The download has exactly the numbers of this view (same filters). */
-$downloadAnalytics = [
-    "start_date" => $startDate,
-    "end_date" => $endDate,
-    "categoryID" => $selectedCategory,
-    "statusID" => $selectedStatus,
-    "label" => $periodLabel
-        . ($selectedCategory !== "" ? " · " . (array_column($categories, "categoryName", "categoryID")[$selectedCategory] ?? "") : "")
-        . ($selectedStatus !== "" ? " · " . (array_column($statusSummary, "statusName", "statusID")[$selectedStatus] ?? "") : ""),
-];
-include __DIR__ . "/partial/download_summary.php";
-?>
 <?php include __DIR__ . "/partial/scripts.php"; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

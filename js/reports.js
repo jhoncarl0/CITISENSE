@@ -289,10 +289,10 @@
         drawerTitle.textContent = "Report " + report.id;
 
         const photo = report.images.length
-            ? el("a", { href: report.images[0], target: "_blank", rel: "noopener", class: "rp-photo", title: "View full-size photo",
+            ? el("a", { href: report.images[0], target: "_blank", rel: "noopener", class: "rp-photo", title: "Open full-size photo",
                 "data-photo-view": "", "data-photo-group": "report-" + report.id, "data-photo-alt": "Report " + report.id },
                 el("img", { src: report.images[0], alt: "Photo from the resident" }),
-                el("span", { class: "rp-photo-hint" }, icon("bi-arrows-fullscreen"), "View full size"))
+                el("span", { class: "rp-photo-hint" }, icon("bi-arrows-fullscreen"), "Open full size"))
             : el("div", { class: "rp-no-photo" }, icon("bi-image"), "No photo was attached.");
 
         const extraPhotos = report.images.length > 1
@@ -774,5 +774,15 @@
         tabStrip.scrollLeft = Math.max(0, activeTab.offsetLeft - tabStrip.clientWidth / 2 + activeTab.offsetWidth / 2);
     }
 
-    /* The download dialog is in partial/download_summary.php (it closes itself). */
+    /* ----------------------------------------------------- download form */
+
+    const downloadForm = document.getElementById("downloadReportForm");
+    if (downloadForm) {
+        downloadForm.addEventListener("submit", () => {
+            setTimeout(() => {
+                CS.closeModal("downloadReportModal");
+                CS.toast("Your file is being prepared. It will download shortly.", "info");
+            }, 150);
+        });
+    }
 })();
