@@ -53,16 +53,7 @@ if (!function_exists("annLoadComments")) {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        $lastRead = [];
-        $stmt = $conn->prepare(
-            "SELECT threadID, lastReadAt FROM message_reads WHERE threadType = 'announcement' AND barangayID = ?"
-        );
-        $stmt->bind_param("s", $barangayID);
-        $stmt->execute();
-        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
-            $lastRead[(int) $row["threadID"]] = (string) $row["lastReadAt"];
-        }
-        $stmt->close();
+        $lastRead = annLastReadTimes($conn, $barangayID);
 
         $lastBarangay = [];
         foreach ($rows as $row) {
@@ -140,6 +131,114 @@ if (!function_exists("annLoadComments")) {
         unset($entry);
 
         return $data;
+    }
+
+    /**
+     * New-comment numbers for the whole barangay, from the database only:
+     *   total          new comments on all announcements (the "Announcements" menu badge)
+     *   byAnnouncement [announceID => new comments]    (the "N new" badge on each announcement)
+     *   latest         [announceID => newest comment ID] (lets an open comment list fetch what it lacks)
+     * Same rule as annLoadComments(): a visible resident comment posted after
+     * both the barangay's last view of that announcement's comments
+     * (message_reads) and the barangay's own latest comment there.
+     */
+    function annUnreadCommentCounts(mysqli $conn, string $barangayID): array
+    {
+        $out = ["total" => 0, "byAnnouncement" => [], "latest" => []];
+        try {
+            $stmt = $conn->prepare(
+                "SELECT c.commentID, c.announceID, c.senderType, c.isHidden, c.created_at
+                 FROM announcement_comments c
+                 INNER JOIN announcements a ON a.announceID = c.announceID
+                 WHERE a.barangayID = ?
+                 ORDER BY c.created_at ASC, c.commentID ASC"
+            );
+            $stmt->bind_param("s", $barangayID);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+
+            $lastRead = annLastReadTimes($conn, $barangayID);
+        } catch (Throwable $error) {
+            return $out; // tables not created yet
+        }
+
+        $lastBarangay = [];
+        foreach ($rows as $row) {
+            $id = (int) $row["announceID"];
+            $out["latest"][$id] = max($out["latest"][$id] ?? 0, (int) $row["commentID"]);
+            if ($row["senderType"] === "barangay") {
+                $lastBarangay[$id] = (string) $row["created_at"];
+            }
+        }
+        foreach ($rows as $row) {
+            $id = (int) $row["announceID"];
+            $seenUntil = max($lastRead[$id] ?? "", $lastBarangay[$id] ?? "");
+            if ($row["senderType"] !== "barangay" && empty($row["isHidden"]) && (string) $row["created_at"] > $seenUntil) {
+                $out["byAnnouncement"][$id] = ($out["byAnnouncement"][$id] ?? 0) + 1;
+                $out["total"]++;
+            }
+        }
+
+        return $out;
+    }
+
+    /** [announceID => lastReadAt] for the barangay (when its comments were last viewed). */
+    function annLastReadTimes(mysqli $conn, string $barangayID): array
+    {
+        $times = [];
+        $stmt = $conn->prepare(
+            "SELECT threadID, lastReadAt FROM message_reads WHERE threadType = 'announcement' AND barangayID = ?"
+        );
+        $stmt->bind_param("s", $barangayID);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $times[(int) $row["threadID"]] = (string) $row["lastReadAt"];
+        }
+        $stmt->close();
+        return $times;
+    }
+
+    /**
+     * Mark the comments of an announcement as viewed UP TO a comment the
+     * administrator actually saw (the newest one shown on the page). Comments
+     * that arrived later stay new. The mark only moves forward, so viewing an
+     * old page never makes seen comments new again.
+     */
+    function annMarkCommentsReadUpTo(mysqli $conn, string $barangayID, int $announceID, int $upToCommentID): void
+    {
+        $stmt = $conn->prepare(
+            "SELECT created_at FROM announcement_comments WHERE announceID = ? AND commentID = ? LIMIT 1"
+        );
+        $stmt->bind_param("ii", $announceID, $upToCommentID);
+        $stmt->execute();
+        $seenAt = (string) ($stmt->get_result()->fetch_assoc()["created_at"] ?? "");
+        $stmt->close();
+        if ($seenAt === "") {
+            return;
+        }
+
+        $thread = (string) $announceID;
+        $current = annLastReadTimes($conn, $barangayID)[$announceID] ?? "";
+        if ($current !== "" && $current >= $seenAt) {
+            return;
+        }
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("DELETE FROM message_reads WHERE threadType = 'announcement' AND threadID = ? AND barangayID = ?");
+            $stmt->bind_param("ss", $thread, $barangayID);
+            $stmt->execute();
+            $stmt->close();
+            $stmt = $conn->prepare("INSERT INTO message_reads (threadType, threadID, barangayID, lastReadAt) VALUES ('announcement', ?, ?, ?)");
+            $stmt->bind_param("sss", $thread, $barangayID, $seenAt);
+            $stmt->execute();
+            $stmt->close();
+            $conn->commit();
+        } catch (Throwable $error) {
+            $conn->rollback();
+            throw $error;
+        }
     }
 
     /** One comment (with its replies when it is a top-level comment), found by ID. */

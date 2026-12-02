@@ -9,7 +9,14 @@
  *   { "action": "hide",   "commentID": 12, "hidden": true }      hide / show a resident's comment
  *   { "action": "delete", "commentID": 15 }                      delete one of the barangay's comments
  *                                                               (and the replies below it)
- *   { "action": "read",   "announceID": 34 }                     mark the comments as seen
+ *   { "action": "read",   "announceID": 34, "upTo": 57 }         mark the comments as seen, up to the
+ *                                                               newest one that was shown (57); later
+ *                                                               comments stay new
+ *   { "action": "since",  "announceID": 34, "after": 57 }        comments newer than 57 (HTML), to add
+ *                                                               to an open comment list without reloading
+ *
+ * "read" and "since" also return the new-comment numbers (this announcement
+ * and all announcements), so the page badge and the menu badge stay in step.
  *
  * Replies with the updated comment HTML and the announcement's comment
  * summary, so the page can update without reloading. Only announcements of
@@ -135,8 +142,11 @@ try {
             csSaveReplyLink($conn, "announcement_comment", $commentID, "announcement_comment", (int) $parent["commentID"]);
         }
 
-        // Posting counts as having read everything above it.
-        csMarkThreadRead($conn, $barangayID, "announcement", (string) $announceID);
+        // Posting counts as having read the comments that were on the page ("seenUpTo").
+        $seenUpTo = (int) ($input["seenUpTo"] ?? 0);
+        if ($seenUpTo > 0) {
+            annMarkCommentsReadUpTo($conn, $barangayID, $announceID, $seenUpTo);
+        }
 
         $respond($announceID, $parent ? "Your reply was posted." : "Your comment was posted.", $commentID);
     }
@@ -197,6 +207,16 @@ try {
         );
     }
 
+    /* New-comment numbers for the response of "read" and "since". */
+    $unreadFor = static function (int $announceID) use ($conn, $barangayID): array {
+        $counts = annUnreadCommentCounts($conn, $barangayID);
+        return [
+            "unread" => (int) ($counts["byAnnouncement"][$announceID] ?? 0),
+            "totalUnread" => (int) $counts["total"],
+            "latest" => (int) ($counts["latest"][$announceID] ?? 0),
+        ];
+    };
+
     /* ------------------------------------------------------------- read */
     if ($action === "read") {
         $announceID = $ownAnnouncement((int) ($input["announceID"] ?? 0));
@@ -204,8 +224,40 @@ try {
             commentsResponse(404, ["success" => false, "message" => "Announcement not found in your barangay."]);
         }
 
-        csMarkThreadRead($conn, $barangayID, "announcement", (string) $announceID);
-        commentsResponse(200, ["success" => true]);
+        // Only what was shown: up to the newest comment the page displayed.
+        $upTo = (int) ($input["upTo"] ?? 0);
+        if ($upTo > 0) {
+            annMarkCommentsReadUpTo($conn, $barangayID, $announceID, $upTo);
+        }
+        commentsResponse(200, ["success" => true] + $unreadFor($announceID));
+    }
+
+    /* ------------------------------------------------------------ since */
+    if ($action === "since") {
+        $announceID = $ownAnnouncement((int) ($input["announceID"] ?? 0));
+        if (!$announceID) {
+            commentsResponse(404, ["success" => false, "message" => "Announcement not found in your barangay."]);
+        }
+
+        $after = (int) ($input["after"] ?? 0);
+        $entry = annLoadComments($conn, $barangayID, [$announceID])[$announceID];
+        $items = [];
+        foreach ($entry["comments"] as $comment) {
+            if ($comment["id"] > $after) {
+                $full = annFindComment($entry, $comment["id"]);
+                $items[] = [
+                    "id" => $comment["id"],
+                    "rootID" => (int) $comment["rootID"],
+                    "html" => $full ? annCommentHtml($full) : "",
+                ];
+            }
+        }
+        commentsResponse(200, [
+            "success" => true,
+            "items" => $items,
+            "summary" => annCommentSummary($entry["total"], $entry["residents"]),
+            "count" => count($entry["comments"]),
+        ] + $unreadFor($announceID));
     }
 
     commentsResponse(400, ["success" => false, "message" => "Unknown action."]);

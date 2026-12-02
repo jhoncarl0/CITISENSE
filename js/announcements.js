@@ -302,16 +302,133 @@
         if (empty) empty.hidden = panel.querySelectorAll(".ann-comment").length > 0;
     }
 
-    function markRead(panel) {
-        const toggle = toggleFor(panel);
-        if (!toggle || !toggle.classList.contains("has-unread")) return;
-        toggle.classList.remove("has-unread");
-        const badge = toggle.querySelector("[data-comments-new]");
-        if (badge) badge.remove();
-        postJSON({ action: "read", announceID: Number(panel.dataset.announceId) }).catch(() => {
-            /* Not important enough to bother the user: it is retried next time. */
+    /* ---------------------------------------------------------------------
+       New comments: "N new" badge on each announcement and the menu badge.
+       The numbers always come from the server (annUnreadCommentCounts()).
+       Comments count as viewed only when they are really shown: the comments
+       are open, the browser tab is visible and the list is on screen. Then
+       the page tells the server the newest comment it showed ("upTo"), so a
+       comment that arrives a moment later stays new.
+       --------------------------------------------------------------------- */
+
+    /** Newest comment ID shown in a comment list (0 when empty). */
+    function newestShown(panel) {
+        let newest = 0;
+        panel.querySelectorAll("[data-comment-id]").forEach((item) => {
+            newest = Math.max(newest, Number(item.dataset.commentId) || 0);
         });
+        return newest;
     }
+
+    /** Show "N new" on an announcement's comments button (nothing at 0). */
+    function setNewBadge(toggle, count) {
+        if (!toggle) return;
+        toggle.classList.toggle("has-unread", count > 0);
+        let badge = toggle.querySelector("[data-comments-new]");
+        if (count > 0) {
+            if (!badge) {
+                badge = document.createElement("span");
+                badge.className = "cs-badge cs-badge-overdue no-dot";
+                badge.setAttribute("data-comments-new", "");
+                const chevron = toggle.querySelector(".ann-comments-chevron");
+                toggle.insertBefore(badge, chevron);
+            }
+            badge.textContent = count + " new";
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+
+    /** The comments are really in front of the administrator. */
+    function isShown(panel) {
+        if (panel.hidden || document.hidden) return false;
+        const box = panel.getBoundingClientRect();
+        return box.bottom > 0 && box.top < window.innerHeight && box.height > 0;
+    }
+
+    /** After a "read" or "since" answer: page badge and menu badge from the server's numbers. */
+    function applyNumbers(panel, data) {
+        if (typeof data.unread === "number") setNewBadge(toggleFor(panel), data.unread);
+        if (typeof data.totalUnread === "number" && CS.applyLiveCounts) {
+            CS.applyLiveCounts({ comments: data.totalUnread });
+        }
+    }
+
+    const reading = new WeakSet();
+    async function markRead(panel) {
+        const toggle = toggleFor(panel);
+        if (!toggle || !toggle.classList.contains("has-unread") || !isShown(panel) || reading.has(panel)) return;
+        const upTo = newestShown(panel);
+        if (!upTo) return;
+        reading.add(panel);
+        try {
+            const data = await postJSON({ action: "read", announceID: Number(panel.dataset.announceId), upTo });
+            applyNumbers(panel, data);
+        } catch (error) {
+            /* Not important enough to bother the user: it is tried again on the next update. */
+        } finally {
+            reading.delete(panel);
+        }
+    }
+
+    /** Add comments that are newer than the ones on the page (no reload, no duplicates). */
+    const fetching = new WeakSet();
+    async function addNewComments(panel) {
+        if (fetching.has(panel)) return;
+        fetching.add(panel);
+        try {
+            const data = await postJSON({ action: "since", announceID: Number(panel.dataset.announceId), after: newestShown(panel) });
+            const list = panel.querySelector("[data-comment-list]");
+            const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+            (data.items || []).forEach((entry) => {
+                if (panel.querySelector('[data-comment-id="' + entry.id + '"]')) return; // already shown
+                const item = fromHTML(entry.html);
+                if (!item) return;
+                const replies = entry.rootID !== entry.id
+                    ? panel.querySelector('[data-replies-for="' + entry.rootID + '"]')
+                    : null;
+                (replies || list).appendChild(item);
+            });
+            refresh(panel, data);
+            applyNumbers(panel, data);
+            if (atBottom) list.scrollTop = list.scrollHeight;
+            markRead(panel);
+        } catch (error) {
+            /* tried again on the next update */
+        } finally {
+            fetching.delete(panel);
+        }
+    }
+
+    /* Every update from js/report-live.js (every 20 seconds on this page). */
+    document.addEventListener("cs:live-data", (event) => {
+        const info = (event.detail && event.detail.comments) || {};
+        const unread = info.unread || {};
+        const latest = info.latest || {};
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => {
+            const id = panel.dataset.announceId;
+            if (!panel.hidden && (Number(latest[id]) || 0) > newestShown(panel)) {
+                addNewComments(panel); // also updates the badges and marks shown comments as viewed
+            } else {
+                setNewBadge(toggleFor(panel), Number(unread[id]) || 0);
+                markRead(panel);
+            }
+        });
+    });
+
+    /* Open comments that scroll into view, or a tab that comes back, count as viewed then. */
+    if ("IntersectionObserver" in window) {
+        const watcher = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) markRead(entry.target);
+            });
+        });
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => watcher.observe(panel));
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => markRead(panel));
+    });
 
     function setOpen(panel, open, focus) {
         const toggle = toggleFor(panel);
@@ -319,6 +436,7 @@
         if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
         if (!open) return;
         markRead(panel);
+        addNewComments(panel); // comments that arrived after the page loaded, shown (and counted as viewed) at once
         const list = panel.querySelector("[data-comment-list]");
         if (list && list.scrollHeight > list.clientHeight) list.scrollTop = list.scrollHeight;
         if (focus) panel.querySelector("textarea").focus({ preventScroll: true });
@@ -361,7 +479,7 @@
             button.textContent = "Posting…";
 
             try {
-                const data = await postJSON({ action: "add", announceID: Number(panel.dataset.announceId), message });
+                const data = await postJSON({ action: "add", announceID: Number(panel.dataset.announceId), message, seenUpTo: newestShown(panel) });
                 const list = panel.querySelector("[data-comment-list]");
                 const item = fromHTML(data.html);
                 if (item) {
@@ -371,6 +489,7 @@
                 textarea.value = "";
                 refresh(panel, data);
                 CS.toast(data.message, "success");
+                addNewComments(panel); // anything residents posted meanwhile
             } catch (error) {
                 CS.toast(error.message, "error");
             } finally {
@@ -429,7 +548,8 @@
                     action: "add",
                     announceID: Number(panel.dataset.announceId),
                     parentID: Number(form.dataset.parentId),
-                    message
+                    message,
+                    seenUpTo: newestShown(panel)
                 });
                 const list = rootItem.querySelector(":scope > .ann-replies");
                 const item = fromHTML(data.html);
@@ -440,6 +560,7 @@
                 form.remove();
                 refresh(panel, data);
                 CS.toast(data.message, "success");
+                addNewComments(panel); // anything residents posted meanwhile
             } catch (error) {
                 CS.toast(error.message, "error");
                 button.disabled = false;

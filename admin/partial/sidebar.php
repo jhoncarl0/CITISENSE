@@ -73,7 +73,13 @@ if (
         $navBarangay = (string) $_SESSION["barangay_id"];
         $navDuplicateGroups = count(csGroupDuplicatePairs(csFindDuplicatePairs($conn, $navBarangay, false)));
         $navUnreadMessages = csUnreadResidentCount($conn, $navBarangay);
-        $navUnreadAnnouncements = csUnreadThreadCount($conn, $navBarangay, "announcement");
+        // New resident comments (not announcements) the admin has not viewed yet; same number as
+        // the "N new" badges on the Announcements page (partial/announcement_comments.php).
+        require_once __DIR__ . "/announcement_comments.php";
+        $navUnreadAnnouncements = annUnreadCommentCounts($conn, $navBarangay)["total"];
+        if (is_array($navReportCounts)) {
+            $navReportCounts["comments"] = $navUnreadAnnouncements; // for js/report-live.js
+        }
         $navNewFeedback = csUnreadFeedbackCount($conn, $navBarangay);
     } catch (Throwable $navError) {
         error_log("CitiSense sidebar counts: " . $navError->getMessage());
@@ -167,19 +173,23 @@ $navSections = [
                     <i class="bi <?= csEscape($icon) ?>" aria-hidden="true"></i>
                     <span><?= csEscape($label) ?></span>
 
-                    <?php $isLiveBadge = $href === "reports.php"; /* updated live by js/report-live.js */ ?>
+                    <?php
+                    /* Badges updated live by js/report-live.js: count key per menu item. */
+                    $liveKey = ["reports.php" => "new", "announcements.php" => "comments"][$href] ?? "";
+                    $isLiveBadge = $liveKey !== "";
+                    ?>
                     <?php if ($count > 0 || $isLiveBadge): ?>
                         <?php
                         $countHint = [
                             "reports.php" => [$count . ($count === 1 ? " new report" : " new reports") . " to review", "new to review"],
                             "possible_duplicates.php" => [$count . " groups of possible duplicates to review", "to review"],
                             "messages.php" => [$count . " residents with new messages", "unread"],
-                            "announcements.php" => [$count . " announcements with new comments", "with new comments"],
+                            "announcements.php" => [$count . ($count === 1 ? " new comment" : " new comments") . " on announcements", "new comments"],
                             "feedback.php" => [$count . " new or updated feedback from residents", "new"],
                         ][$href] ?? [(string) $count, ""];
                         ?>
-                        <span class="cs-nav-count<?= $href === "possible_duplicates.php" ? " is-soft" : "" ?>" title="<?= csEscape($countHint[0]) ?>"<?= $isLiveBadge ? ' data-live-badge="new"' : "" ?><?= $count > 0 ? "" : " hidden" ?>>
-                            <span<?= $isLiveBadge ? ' data-live-count="new"' : "" ?>><?= $count ?></span>
+                        <span class="cs-nav-count<?= $href === "possible_duplicates.php" ? " is-soft" : "" ?>" title="<?= csEscape($countHint[0]) ?>"<?= $isLiveBadge ? ' data-live-badge="' . $liveKey . '"' : "" ?><?= $count > 0 ? "" : " hidden" ?>>
+                            <span<?= $isLiveBadge ? ' data-live-count="' . $liveKey . '"' : "" ?>><?= $count ?></span>
                             <span class="cs-sr-only"><?= csEscape($countHint[1]) ?></span>
                         </span>
                     <?php endif; ?>

@@ -514,3 +514,24 @@ No database table or column was changed.
   messages, Profile panel), a resident's name or picture opens `users.php?user=<userID>`: the right list
   (Residents or Banned Users), the right page, with the row highlighted. Found by user ID, never by name. The
   conversation list on Messages still opens the conversation.
+
+## Announcement comment counter (2 Dec 2026)
+
+* The badge beside **Announcements** in the menu now counts **new resident comments** (before: the number of
+  announcements with new comments). It is the sum of the "N new" badges on the Announcements page; both come
+  from `annUnreadCommentCounts()` (`admin/partial/announcement_comments.php`), calculated from the database.
+  "New" is unchanged: a visible resident comment posted after the barangay last viewed that announcement's
+  comments (`message_reads`, threadType 'announcement') and after the barangay's own latest comment there.
+  Hidden comments are not counted.
+* **Viewed = really shown.** Comments count as viewed only when the comment list is open, the browser tab is
+  visible and the list is on screen. The page then sends the newest comment it displayed (`read` with
+  `upTo`), and only comments up to that one are marked; a comment that arrived a moment later stays new.
+  The mark only moves forward, so viewed comments are never counted again. Opening the Announcements page
+  without opening the comments marks nothing. Posting a comment or reply marks only what was on the page
+  (`seenUpTo`).
+* **Live, without reloading:** `js/report-live.js` (already used for the report counts) asks
+  `admin/report_counts.php` every 20 seconds on the Announcements page and every minute on other pages; the
+  answer now also has the new-comment numbers. The menu badge updates on every page; on the Announcements
+  page each "N new" badge updates, and an open comment list adds comments posted meanwhile (`since` action,
+  no duplicates) and marks them viewed when they are on screen. Opening a list loads anything that arrived
+  after the page was opened, at once. No new table, endpoint or polling loop was added.
