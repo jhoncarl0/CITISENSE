@@ -541,11 +541,10 @@ No database table or column was changed.
 ### Downloaded summary uses the same numbers as the pages
 * **Download Summary** stays on the Reports page only, with the same dialog and periods as before.
 * `admin/export_reports.php` now counts like the Dashboard and Analytics (`partial/report_counts.php`):
-  confirmed duplicates are counted with their main report, the total and the status counts include every
-  type of issue, and statuses are current (the automatic Overdue check runs first). The report list in the
-  file has exactly the reports in the total. The "by type of issue" table still leaves out Blocked Drainage.
-  **Change from 23 Nov:** Blocked Drainage reports are now counted in the downloaded total and status counts,
-  because the Dashboard and Analytics totals count them.
+  confirmed duplicates are counted with their main report, and statuses are current (the automatic Overdue
+  check runs first). The report list in the file has exactly the reports in the total.
+* Blocked Drainage stays left out of the whole downloaded summary (totals, statuses, types and the report
+  list), as decided on 23 Nov.
 * The PDF / Word / CSV layouts are unchanged.
 
 ### Pop-up windows
