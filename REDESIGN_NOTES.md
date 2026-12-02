@@ -535,3 +535,31 @@ No database table or column was changed.
   page each "N new" badge updates, and an open comment list adds comments posted meanwhile (`since` action,
   no duplicates) and marks them viewed when they are on screen. Opening a list loads anything that arrived
   after the page was opened, at once. No new table, endpoint or polling loop was added.
+
+## Downloads, pop-ups and photos (2 Dec 2026)
+
+### Downloaded summary = what the page shows
+* **Download Summary** is now on the **Dashboard** (opens with "All time") and **Analytics** (exactly the view
+  on screen: its dates, type of issue and status), as well as Reports. The dialog is shared
+  (`admin/partial/download_summary.php`); the Reports/Dashboard periods gained **All time**.
+* `admin/export_reports.php` counts like the pages (`partial/report_counts.php`): confirmed duplicates are
+  counted with their main report, totals and statuses include every type of issue, statuses are current
+  (the automatic Overdue check runs first) and days are Philippine days. The "by type of issue" table follows
+  its page: all types from Analytics, without Blocked Drainage for Dashboard/Reports periods (like the
+  Dashboard list). The report list in the file has exactly the reports in the total.
+  **Change from 23 Nov:** Blocked Drainage reports were left out of the downloaded totals; they are now
+  counted, because the Dashboard and Analytics totals count them.
+* The PDF / Word / CSV layouts are unchanged.
+
+### Pop-up windows
+* Every dialog is a centred box sized to its content (520 px wide, small ones 420 px, Issue Map list 640 px),
+  16 px from the screen edges on phones (no more full-width bottom sheet). The header and buttons stay
+  visible; long content scrolls inside the dialog. This also fixes dialogs that had stretched to the full
+  window width (an overflow rule from 25 Nov overrode their size).
+* Escape now closes only the top window (before, it also closed the report details behind a dialog).
+
+### Report photos open in an overlay
+* Report photos (details panel: main photo and "Photo 2, 3…"; Possible Duplicates) open in an overlay on the
+  same page (`CitiSense.viewPhoto`, links with `data-photo-view`): proportions kept, always inside the screen,
+  Close button / click outside / Escape to close, arrows for several photos. Same image address as before;
+  Ctrl/Cmd-click still opens a new tab. The Announcements picture viewer is unchanged.

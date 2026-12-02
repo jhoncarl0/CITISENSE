@@ -571,44 +571,7 @@ include __DIR__ . "/partial/head.php";
 
 <?php include __DIR__ . "/partial/report_drawer.php"; ?>
 
-<!-- DOWNLOAD SUMMARY -->
-<div class="cs-modal" id="downloadReportModal" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
-    <div class="cs-modal-dialog">
-        <form id="downloadReportForm" action="export_reports.php" method="GET">
-            <div class="cs-modal-header">
-                <div>
-                    <h2 id="downloadTitle">Download a summary</h2>
-                    <p>Choose the time period and file type.</p>
-                </div>
-                <button type="button" class="cs-icon-btn" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-            </div>
-            <div class="cs-modal-body">
-                <div class="cs-field">
-                    <label class="cs-label" for="reportPeriod">Time period</label>
-                    <select id="reportPeriod" name="period" class="cs-select" required>
-                        <option value="">Choose a period…</option>
-                        <option value="day">Today</option>
-                        <option value="3months">Last 3 months</option>
-                        <option value="6months">Last 6 months</option>
-                        <option value="year">Last 12 months</option>
-                    </select>
-                </div>
-                <div class="cs-field">
-                    <label class="cs-label" for="reportFormat">File type</label>
-                    <select id="reportFormat" name="format" class="cs-select">
-                        <option value="pdf">PDF (best for printing)</option>
-                        <option value="docx">Word (can be edited)</option>
-                        <option value="csv">CSV (for Excel)</option>
-                    </select>
-                </div>
-            </div>
-            <div class="cs-modal-footer">
-                <button type="button" class="cs-btn cs-btn-ghost" data-modal-close>Cancel</button>
-                <button type="submit" class="cs-btn cs-btn-primary"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
-            </div>
-        </form>
-    </div>
-</div>
+<?php include __DIR__ . "/partial/download_summary.php"; ?>
 
 <script type="application/json" id="reportPayload"><?= $payloadJSON ?></script>
 

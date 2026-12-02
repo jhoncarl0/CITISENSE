@@ -9,6 +9,11 @@
 
      enhanceSelect(select)              custom dropdown (done automatically
                                         for every select.cs-select)
+     viewPhoto(src, options)            show a photo in an overlay on this page
+
+   Report photos: a link with data-photo-view (and optionally
+   data-photo-group="…" to step through several) opens in the overlay
+   instead of a new tab. Ctrl/Cmd-click still opens a new tab.
 
    Declarative hooks:
      [data-sidebar-toggle] / [data-sidebar-close]
@@ -272,6 +277,8 @@
         if (top) {
             if (top.id === "csConfirmModal") settleConfirm(false);
             else closeModal(top);
+            // Escape closes only the top window (not also the details panel behind it).
+            event.stopImmediatePropagation();
             return;
         }
 
@@ -662,7 +669,97 @@
         enhanceAllSelects();
     }
 
+    /* ------------------------------------------------------ photo overlay */
+
+    let photoViewer = null;
+    let photoList = [];
+    let photoIndex = 0;
+
+    function buildPhotoViewer() {
+        const box = document.createElement("div");
+        box.className = "cs-modal cs-photo-viewer";
+        box.id = "csPhotoViewer";
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+        box.setAttribute("aria-label", "Photo viewer");
+        box.innerHTML =
+            '<button type="button" class="cs-photo-close" data-modal-close aria-label="Close photo"><i class="bi bi-x-lg" aria-hidden="true"></i><span>Close</span></button>' +
+            '<button type="button" class="cs-photo-nav is-prev" data-photo-step="-1" aria-label="Previous photo"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>' +
+            '<figure class="cs-photo-figure"><img class="cs-photo-image" alt=""><p class="cs-photo-status" role="status"></p><figcaption class="cs-photo-caption"></figcaption></figure>' +
+            '<button type="button" class="cs-photo-nav is-next" data-photo-step="1" aria-label="Next photo"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>';
+        document.body.appendChild(box);
+
+        const image = box.querySelector(".cs-photo-image");
+        const status = box.querySelector(".cs-photo-status");
+        image.addEventListener("load", () => { box.classList.remove("is-loading"); status.textContent = ""; });
+        image.addEventListener("error", () => {
+            box.classList.remove("is-loading");
+            box.classList.add("is-broken");
+            status.textContent = "This photo could not be loaded.";
+        });
+
+        // Click anywhere outside the photo (and its buttons) closes the overlay.
+        box.addEventListener("click", (event) => {
+            const step = event.target.closest("[data-photo-step]");
+            if (step) return showPhoto(photoIndex + Number(step.dataset.photoStep));
+            if (!event.target.closest(".cs-photo-image, button")) closeModal(box);
+        });
+        box.addEventListener("keydown", (event) => {
+            if (photoList.length < 2) return;
+            if (event.key === "ArrowLeft") showPhoto(photoIndex - 1);
+            if (event.key === "ArrowRight") showPhoto(photoIndex + 1);
+        });
+        return box;
+    }
+
+    function showPhoto(index) {
+        const box = photoViewer;
+        photoIndex = (index + photoList.length) % photoList.length;
+        const item = photoList[photoIndex];
+        const image = box.querySelector(".cs-photo-image");
+        box.classList.add("is-loading");
+        box.classList.remove("is-broken");
+        box.querySelector(".cs-photo-status").textContent = "Loading photo…";
+        image.alt = item.alt || "Report photo";
+        image.src = item.src; // the same address the page already uses
+        box.querySelector(".cs-photo-caption").textContent =
+            (item.alt || "") + (photoList.length > 1 ? (item.alt ? " · " : "") + "Photo " + (photoIndex + 1) + " of " + photoList.length : "");
+        box.querySelectorAll(".cs-photo-nav").forEach((nav) => { nav.hidden = photoList.length < 2; });
+    }
+
+    /** Show a photo (or one of several: options.list = [{src, alt}], options.index). */
+    function viewPhoto(src, options) {
+        const opts = options || {};
+        photoViewer = photoViewer || buildPhotoViewer();
+        photoList = opts.list && opts.list.length ? opts.list : [{ src, alt: opts.alt || "" }];
+        const start = photoList.findIndex((item) => item.src === src);
+        showPhoto(typeof opts.index === "number" ? opts.index : Math.max(0, start));
+        openModal(photoViewer);
+    }
+
+    document.addEventListener("click", (event) => {
+        const link = event.target instanceof Element && event.target.closest("[data-photo-view]");
+        if (!link || event.defaultPrevented) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return; // new tab on purpose
+        const src = link.getAttribute("href") || link.dataset.photoView;
+        if (!src || src === "#") return;
+        event.preventDefault();
+        const group = link.dataset.photoGroup;
+        const links = group
+            ? Array.from(document.querySelectorAll('[data-photo-view][data-photo-group="' + CSS.escape(group) + '"]'))
+            : [link];
+        const list = [];
+        links.forEach((item) => {
+            const itemSrc = item.getAttribute("href") || item.dataset.photoView;
+            if (itemSrc && itemSrc !== "#" && !list.some((x) => x.src === itemSrc)) {
+                list.push({ src: itemSrc, alt: item.dataset.photoAlt || "" });
+            }
+        });
+        viewPhoto(src, { list });
+    });
+
     window.CitiSense = {
+        viewPhoto,
         enhanceSelect,
         lockPageZoom,
         toast,

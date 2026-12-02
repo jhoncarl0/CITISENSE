@@ -40,7 +40,7 @@ function dupReportRow(array $report, bool $isMain, string $groupID, string $main
     $linkedTo = (string) ($report["linkedTo"] ?? ""); // already marked as a duplicate
     ?>
     <li class="dup-report<?= $isMain ? " is-main" : "" ?><?= $linkedTo !== "" ? " is-linked" : "" ?>" data-report="<?= csEscape($report["reportID"]) ?>">
-        <a class="dup-photo" href="<?= $image !== "" ? csEscape($image) : "#" ?>" <?= $image !== "" ? 'target="_blank" rel="noopener" title="Open the full-size photo"' : 'aria-hidden="true" tabindex="-1"' ?>>
+        <a class="dup-photo" href="<?= $image !== "" ? csEscape($image) : "#" ?>" <?= $image !== "" ? 'target="_blank" rel="noopener" title="View the full-size photo" data-photo-view data-photo-alt="Report ' . csEscape($report["reportID"]) . '"' : 'aria-hidden="true" tabindex="-1"' ?>>
             <?php if ($image !== ""): ?>
                 <img src="<?= csEscape($image) ?>" alt="Photo of report <?= csEscape($report["reportID"]) ?>" loading="lazy">
             <?php else: ?>

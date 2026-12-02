@@ -206,7 +206,12 @@ include __DIR__ . "/partial/head.php";
 
     <!-- STATISTICS -->
     <section aria-labelledby="statsHeading">
-        <h2 id="statsHeading" class="dash-section-title">Report summary</h2>
+        <div class="dash-section-head">
+            <h2 id="statsHeading" class="dash-section-title">Report summary</h2>
+            <button type="button" class="cs-btn cs-btn-ghost cs-btn-sm" data-modal-open="downloadReportModal">
+                <i class="bi bi-download" aria-hidden="true"></i> Download Summary
+            </button>
+        </div>
         <p class="dash-section-note">
             Same numbers as the Reports page. Each problem is counted once: confirmed duplicates are counted with their main report
             <span data-live-show="duplicates"<?= $confirmedDuplicates > 0 ? "" : " hidden" ?>>(<span data-live-count="duplicates"><?= number_format($confirmedDuplicates) ?></span> not counted separately)</span>.
@@ -321,6 +326,7 @@ include __DIR__ . "/partial/head.php";
 </main>
 
 <?php include __DIR__ . "/partial/report_drawer.php"; ?>
+<?php $downloadDefaultPeriod = "all"; include __DIR__ . "/partial/download_summary.php"; ?>
 
 <?php include __DIR__ . "/partial/scripts.php"; ?>
 
