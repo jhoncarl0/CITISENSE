@@ -6,7 +6,8 @@
    automatic Overdue check on the server. Then it updates, without a reload:
      [data-live-count="key"]   the number (keys: total, new, pending,
                                in-progress, overdue, resolved, rejected,
-                               duplicates)
+                               duplicates; menu badges also comments,
+                               messages, feedback, possibleDuplicates)
      [data-live-show="key"]    shown only when that count is above 0
      [data-live-hide="key"]    hidden when that count is above 0
      [data-live-plural="key"]  data-one / data-many text

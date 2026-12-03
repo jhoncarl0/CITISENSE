@@ -559,3 +559,28 @@ No database table or column was changed.
   same page (`CitiSense.viewPhoto`, links with `data-photo-view`): proportions kept, always inside the screen,
   Close button / click outside / Escape to close, arrows for several photos. Same image address as before;
   Ctrl/Cmd-click still opens a new tab. The Announcements picture viewer is unchanged.
+
+## Counters, full map and announcement comments (3 Dec 2026)
+
+### Menu badges update by themselves
+* `admin/report_counts.php` (already asked by `js/report-live.js`) now also returns the Messages,
+  Resident Feedback and Possible Duplicates numbers, with the same functions the menu uses, so every menu
+  badge updates without reloading. Messages: opening a conversation (and the page's 15-second refresh)
+  updates the badge. Feedback: viewing the page clears it. Reports and Possible Duplicates change only when
+  the administrator acts on a report, not by viewing the page. Announcements: unchanged (2 Dec).
+
+### Dashboard "Open Full Map"
+* Opens the same dashboard map full screen over the page (no new page or tab), with a Close button and
+  Escape. Zoom and the heat layer keep working; the map is resized on open and close.
+
+### Announcement comments
+* Times ("Just now", "5 minutes ago", …) update every 30 seconds while the page is open, from the comment's
+  real posting time and the server clock.
+* Replies are shown under the exact comment they answer, any number of levels (indentation stops growing
+  after the third level), each with "Replying to <name>".
+* Deleting a comment deletes only that comment. Its replies stay, move up to the nearest comment that still
+  exists (or become top-level), and show "Replying to a comment that was removed". The same happens when a
+  resident deletes a comment in the app. The deleted comment's row in `message_replies` is kept for this.
+  No database changes.
+* The administrator's own profile picture is shown beside their comments (megaphone icon only when there
+  is no picture).

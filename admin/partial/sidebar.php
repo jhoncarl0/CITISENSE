@@ -81,6 +81,12 @@ if (
             $navReportCounts["comments"] = $navUnreadAnnouncements; // for js/report-live.js
         }
         $navNewFeedback = csUnreadFeedbackCount($conn, $navBarangay);
+        if (is_array($navReportCounts)) {
+            // The other menu badges, kept up to date by js/report-live.js too (admin/report_counts.php).
+            $navReportCounts["messages"] = $navUnreadMessages;
+            $navReportCounts["feedback"] = $navNewFeedback;
+            $navReportCounts["possibleDuplicates"] = $navDuplicateGroups;
+        }
     } catch (Throwable $navError) {
         error_log("CitiSense sidebar counts: " . $navError->getMessage());
     }
@@ -175,7 +181,13 @@ $navSections = [
 
                     <?php
                     /* Badges updated live by js/report-live.js: count key per menu item. */
-                    $liveKey = ["reports.php" => "new", "announcements.php" => "comments"][$href] ?? "";
+                    $liveKey = [
+                        "reports.php" => "new",
+                        "announcements.php" => "comments",
+                        "messages.php" => "messages",
+                        "feedback.php" => "feedback",
+                        "possible_duplicates.php" => "possibleDuplicates",
+                    ][$href] ?? "";
                     $isLiveBadge = $liveKey !== "";
                     ?>
                     <?php if ($count > 0 || $isLiveBadge): ?>

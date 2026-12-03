@@ -11,6 +11,11 @@
  *   counts.comments      all new comments (the Announcements menu badge)
  *   comments.unread      [announceID => new comments] (the "N new" badges)
  *   comments.latest      [announceID => newest comment ID] (open lists fetch what they lack)
+ *
+ * And the other menu badges: counts.messages (residents with unread
+ * messages), counts.feedback (new feedback) and counts.possibleDuplicates
+ * (groups to review). The Reports and Possible Duplicates numbers change
+ * only when the administrator acts on a report, not by viewing the page.
  */
 session_start();
 
@@ -39,6 +44,19 @@ try {
     $counts = csReportCounts($conn, $barangayID);
     $comments = annUnreadCommentCounts($conn, $barangayID);
     $counts["comments"] = $comments["total"];
+
+    // The other menu badges (same functions as partial/sidebar.php).
+    require_once __DIR__ . "/partial/duplicates.php";
+    require_once __DIR__ . "/partial/messages.php";
+    require_once __DIR__ . "/partial/resident_messages.php";
+    require_once __DIR__ . "/partial/feedback.php";
+    $counts["messages"] = csUnreadResidentCount($conn, $barangayID);
+    $counts["feedback"] = csUnreadFeedbackCount($conn, $barangayID);
+    try {
+        $counts["possibleDuplicates"] = count(csGroupDuplicatePairs(csFindDuplicatePairs($conn, $barangayID, false)));
+    } catch (Throwable $duplicateError) {
+        error_log("CitiSense possible duplicates count failed: " . $duplicateError->getMessage());
+    }
 
     echo json_encode([
         "success" => true,

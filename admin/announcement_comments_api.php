@@ -7,8 +7,8 @@
  *                                                               barangay posts a comment, or (parentID)
  *                                                               a reply to comment 12
  *   { "action": "hide",   "commentID": 12, "hidden": true }      hide / show a resident's comment
- *   { "action": "delete", "commentID": 15 }                      delete one of the barangay's comments
- *                                                               (and the replies below it)
+ *   { "action": "delete", "commentID": 15 }                      delete one of the barangay's comments;
+ *                                                               the replies to it are kept ("moved")
  *   { "action": "read",   "announceID": 34, "upTo": 57 }         mark the comments as seen, up to the
  *                                                               newest one that was shown (57); later
  *                                                               comments stay new
@@ -103,6 +103,7 @@ try {
             "count" => count($data["comments"]),
             "html" => $comment ? annCommentHtml($comment) : "",
             "rootID" => $comment ? (int) $comment["rootID"] : 0,
+            "parentID" => $comment ? (int) $comment["parentID"] : 0,
         ] + $extra);
     };
 
@@ -184,26 +185,40 @@ try {
         $commentID = (int) $comment["commentID"];
         $announceID = (int) $comment["announceID"];
 
-        // Like Facebook: deleting a comment also removes the replies below it.
-        $entry = annLoadComments($conn, $barangayID, [$announceID])[$announceID];
-        $removed = array_merge([$commentID], annReplyDescendants($entry, $commentID));
-
-        $conn->begin_transaction();
+        // Only this comment is deleted. Its replies stay (with their own replies): they move up
+        // to the nearest comment that still exists and say "Replying to a comment that was removed".
+        // The deleted comment's own reply link is kept so that place can still be found.
         $stmt = $conn->prepare("DELETE FROM announcement_comments WHERE commentID = ?");
-        foreach ($removed as $id) {
-            $stmt->bind_param("i", $id);
-            $stmt->execute();
-            csDeleteReplyLink($conn, "announcement_comment", $id);
-        }
+        $stmt->bind_param("i", $commentID);
+        $stmt->execute();
         $stmt->close();
-        $conn->commit();
 
-        $replies = count($removed) - 1;
+        // The replies that answered it, with their new place and heading, so the page updates without reloading.
+        $entry = annLoadComments($conn, $barangayID, [$announceID])[$announceID];
+        $orphans = [];
+        foreach ($entry["comments"] as $other) {
+            if (!empty($other["parentRemoved"])) {
+                $orphans[] = ["announcement_comment", $other["id"]];
+            }
+        }
+        $links = $orphans ? csReplyParents($conn, $orphans) : [];
+        $moved = [];
+        foreach ($orphans as [, $otherID]) {
+            if ((int) ($links["announcement_comment:" . $otherID]["id"] ?? 0) === $commentID) {
+                $full = annFindComment($entry, $otherID);
+                $moved[] = [
+                    "id" => $otherID,
+                    "parentID" => $full ? (int) $full["parentID"] : 0,
+                    "html" => $full ? annCommentHtml($full) : "",
+                ];
+            }
+        }
+
         $respond(
             $announceID,
-            $replies > 0 ? "Your comment and " . $replies . ($replies === 1 ? " reply were" : " replies were") . " deleted." : "Your comment was deleted.",
+            $moved ? "Your comment was deleted. The replies to it are kept." : "Your comment was deleted.",
             null,
-            ["removed" => $removed]
+            ["removed" => [$commentID], "moved" => $moved]
         );
     }
 
@@ -248,6 +263,7 @@ try {
                 $items[] = [
                     "id" => $comment["id"],
                     "rootID" => (int) $comment["rootID"],
+                    "parentID" => (int) $comment["parentID"],
                     "html" => $full ? annCommentHtml($full) : "",
                 ];
             }

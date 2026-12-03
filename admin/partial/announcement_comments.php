@@ -9,8 +9,10 @@
  * so a comment always looks the same however it got on the page.
  *
  * Replies (like Facebook): message_replies links a reply to the comment it
- * answers. Replies are shown one level deep, under their top-level comment;
- * a reply to a reply also goes there and names the person it answers.
+ * answers. Each reply is shown under the comment it answers (any number of
+ * levels) and says "Replying to <name>". Deleting a comment keeps its
+ * replies: they move up to the nearest comment that still exists (or become
+ * top-level) and say "Replying to a comment that was removed".
  *
  * "New" = a visible resident comment newer than both the barangay's last
  * visit to that announcement's comments (message_reads) and the barangay's
@@ -24,7 +26,7 @@ if (!function_exists("annLoadComments")) {
 
     /**
      * Comments for the given announcements, oldest first.
-     * Returns [announceID => ["comments" => [...flat...], "threads" => [top-level comments, each with "replies"],
+     * Returns [announceID => ["comments" => [...flat...], "threads" => [top-level comments, each with "replies" (nested)],
      *                        "total" => int, "residents" => int, "unread" => int]].
      * total and residents count visible comments only; hidden ones are listed for the admin but not counted.
      */
@@ -80,14 +82,45 @@ if (!function_exists("annLoadComments")) {
             }
         }
 
-        /* Replies: which comment each one answers, grouped under its top-level comment. */
+        /* Replies: which comment each one answers (message_replies). */
         $all = [];
         foreach ($data as $entry) {
             foreach ($entry["comments"] as $comment) {
                 $all[] = ["announcement_comment", $comment["id"]];
             }
         }
-        $parents = $all ? csReplyParents($conn, $all) : [];
+        $links = [];
+        foreach (($all ? csReplyParents($conn, $all) : []) as $key => $parent) {
+            $links[(int) substr($key, strlen("announcement_comment:"))] = (int) $parent["id"];
+        }
+
+        /*
+         * A deleted comment keeps its own link (see the "delete" action), so
+         * a reply whose parent was removed can still be placed under the
+         * nearest comment that exists. Look up the links of removed parents,
+         * a few levels up.
+         */
+        $existing = [];
+        foreach ($data as $entry) {
+            foreach ($entry["comments"] as $comment) {
+                $existing[$comment["id"]] = true;
+            }
+        }
+        for ($round = 0; $round < 10; $round++) {
+            $missing = [];
+            foreach ($links as $parentID) {
+                if (!isset($existing[$parentID]) && !array_key_exists($parentID, $links)) {
+                    $missing[$parentID] = ["announcement_comment", $parentID];
+                }
+            }
+            if (!$missing) {
+                break;
+            }
+            $found = csReplyParents($conn, array_values($missing));
+            foreach ($missing as $parentID => $item) {
+                $links[$parentID] = (int) ($found["announcement_comment:" . $parentID]["id"] ?? 0);
+            }
+        }
 
         foreach ($data as &$entry) {
             $byID = [];
@@ -96,9 +129,16 @@ if (!function_exists("annLoadComments")) {
             }
 
             foreach ($entry["comments"] as &$comment) {
-                $parent = $parents["announcement_comment:" . $comment["id"]] ?? null;
-                $comment["parentID"] = ($parent && isset($byID[$parent["id"]])) ? $parent["id"] : 0;
-                $comment["parentMissing"] = $parent && !isset($byID[$parent["id"]]);
+                // Walk up past removed comments to the nearest one that still exists.
+                $parentID = $links[$comment["id"]] ?? 0;
+                $removed = false;
+                $guard = 0;
+                while ($parentID && !isset($byID[$parentID]) && $guard++ < 100) {
+                    $removed = true;
+                    $parentID = $links[$parentID] ?? 0;
+                }
+                $comment["parentID"] = isset($byID[$parentID]) ? $parentID : 0;
+                $comment["parentRemoved"] = $removed;
             }
             unset($comment);
 
@@ -109,24 +149,30 @@ if (!function_exists("annLoadComments")) {
                     $root = $up;
                 }
                 $comment["rootID"] = $root;
-                $comment["replyToName"] = ($comment["parentID"] && $comment["parentID"] !== $root)
+                $comment["replyToName"] = ($comment["parentID"] && !$comment["parentRemoved"])
                     ? $entry["comments"][$byID[$comment["parentID"]]]["name"]
                     : "";
             }
             unset($comment);
 
-            $threads = [];
+            // Each comment with its own replies below it, as many levels as there are.
+            $children = [];
             foreach ($entry["comments"] as $comment) {
-                if ($comment["rootID"] === $comment["id"]) {
-                    $threads[$comment["id"]] = $comment + ["replies" => []];
-                }
+                $children[$comment["parentID"]][] = $comment["id"];
             }
-            foreach ($entry["comments"] as $comment) {
-                if ($comment["rootID"] !== $comment["id"]) {
-                    $threads[$comment["rootID"]]["replies"][] = $comment;
+            $build = static function (int $id, int $depth) use (&$build, &$entry, $byID, $children): array {
+                $node = $entry["comments"][$byID[$id]] + ["replies" => []];
+                foreach ($children[$id] ?? [] as $childID) {
+                    if ($depth < 100) {
+                        $node["replies"][] = $build($childID, $depth + 1);
+                    }
                 }
+                return $node;
+            };
+            $entry["threads"] = [];
+            foreach ($children[0] ?? [] as $topID) {
+                $entry["threads"][] = $build($topID, 0);
             }
-            $entry["threads"] = array_values($threads);
         }
         unset($entry);
 
@@ -241,17 +287,17 @@ if (!function_exists("annLoadComments")) {
         }
     }
 
-    /** One comment (with its replies when it is a top-level comment), found by ID. */
+    /** One comment (with the replies below it), found by ID. */
     function annFindComment(array $entry, int $commentID): ?array
     {
-        foreach ($entry["threads"] as $thread) {
-            if ($thread["id"] === $commentID) {
-                return $thread;
+        $stack = $entry["threads"];
+        while ($stack) {
+            $node = array_shift($stack);
+            if ($node["id"] === $commentID) {
+                return $node;
             }
-            foreach ($thread["replies"] as $reply) {
-                if ($reply["id"] === $commentID) {
-                    return $reply;
-                }
+            foreach ($node["replies"] ?? [] as $reply) {
+                $stack[] = $reply;
             }
         }
         return null;
@@ -326,15 +372,16 @@ if (!function_exists("annLoadComments")) {
             . ($comment["hidden"] ? " is-hidden" : "")
             . ($comment["isNew"] ? " is-new" : "");
 
-        if ($comment["fromBarangay"]) {
-            $avatar = '<i class="bi bi-megaphone-fill" aria-hidden="true"></i>';
-        } elseif ($comment["avatar"] !== "") {
+        if ($comment["avatar"] !== "") {
+            // The poster's own picture, the administrator's too (from the Settings page).
             $avatar = '<img src="' . csEscape($comment["avatar"]) . '" alt="">';
+        } elseif ($comment["fromBarangay"]) {
+            $avatar = '<i class="bi bi-megaphone-fill" aria-hidden="true"></i>';
         } else {
             $avatar = csEscape(strtoupper(mb_substr($comment["name"], 0, 1)));
         }
 
-        $isTop = array_key_exists("replies", $comment);
+        $isTop = empty($comment["parentID"]);
         $classes .= $isTop ? "" : " is-reply";
 
         $html = '<li class="' . $classes . '" data-comment-id="' . $comment["id"] . '"'
@@ -362,12 +409,16 @@ if (!function_exists("annLoadComments")) {
         if ($comment["isNew"]) {
             $html .= '<span class="ann-comment-tag is-new">New</span>';
         }
-        if (!empty($comment["replyToName"])) {
-            $html .= '<span class="ann-reply-to"><i class="bi bi-caret-right-fill" aria-hidden="true"></i>' . csEscape($comment["replyToName"]) . '</span>';
-        } elseif (!empty($comment["parentMissing"])) {
-            $html .= '<span class="ann-reply-to is-missing"><i class="bi bi-reply" aria-hidden="true"></i>Reply to a deleted comment</span>';
+        if (!empty($comment["parentRemoved"])) {
+            $html .= '<span class="ann-reply-to is-missing"><i class="bi bi-reply" aria-hidden="true"></i>Replying to a comment that was removed</span>';
+        } elseif (!empty($comment["replyToName"])) {
+            $html .= '<span class="ann-reply-to"><i class="bi bi-caret-right-fill" aria-hidden="true"></i>Replying to ' . csEscape($comment["replyToName"]) . '</span>';
         }
-        $html .= '<time datetime="' . csEscape($comment["at"]) . '" title="' . csEscape(csDate($comment["at"], "F j, Y · g:i A")) . '">'
+        // data-time / data-now let js/announcements.js keep "2 minutes ago" up to date while the page is open.
+        $postedAt = csFromDb($comment["at"]);
+        $html .= '<time datetime="' . csEscape($postedAt ? $postedAt->format(DATE_ATOM) : $comment["at"]) . '"'
+            . ($postedAt ? ' data-time="' . $postedAt->getTimestamp() . '" data-now="' . time() . '"' : '')
+            . ' title="' . csEscape(csDate($comment["at"], "F j, Y · g:i A")) . '">'
             . csEscape(csTimeAgo($comment["at"])) . '</time>';
         $html .= '</div>';
         $html .= '<p>' . nl2br(csEscape($comment["message"])) . '</p>';
@@ -393,13 +444,12 @@ if (!function_exists("annLoadComments")) {
 
         $html .= '</div>';
 
-        if ($isTop) {
-            $html .= '<ul class="ann-replies" data-replies-for="' . $comment["id"] . '">';
-            foreach ($comment["replies"] as $reply) {
-                $html .= annCommentHtml($reply);
-            }
-            $html .= '</ul>';
+        // Replies to this comment (empty list when there are none, so new replies have a place).
+        $html .= '<ul class="ann-replies" data-replies-for="' . $comment["id"] . '">';
+        foreach ($comment["replies"] ?? [] as $reply) {
+            $html .= annCommentHtml($reply);
         }
+        $html .= '</ul>';
 
         $html .= '</li>';
 

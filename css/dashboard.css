@@ -295,6 +295,36 @@
     color: var(--cs-subtle);
 }
 
+/* "Open Full Map": the dashboard map full screen, above the menu and top bar,
+   below the details panel, dialogs and messages. */
+.dash-map-wrap.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    background: var(--cs-surface, #fff);
+}
+
+.dash-map-wrap.is-fullscreen .dash-map {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+}
+
+.dash-map-close {
+    position: absolute;
+    top: 26px;
+    right: 26px;
+    z-index: 1; /* above the map (its layers stay inside the map box) */
+    box-shadow: var(--cs-shadow, 0 2px 8px rgba(15, 30, 70, 0.15));
+}
+
+body.dash-map-open {
+    overflow: hidden;
+}
+
 .dash-map-gradient {
     flex: 1;
     height: 10px;

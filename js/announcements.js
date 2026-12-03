@@ -384,8 +384,9 @@
                 if (panel.querySelector('[data-comment-id="' + entry.id + '"]')) return; // already shown
                 const item = fromHTML(entry.html);
                 if (!item) return;
-                const replies = entry.rootID !== entry.id
-                    ? panel.querySelector('[data-replies-for="' + entry.rootID + '"]')
+                // Under the comment it answers (any level); top-level comments go in the main list.
+                const replies = entry.parentID
+                    ? panel.querySelector('[data-replies-for="' + entry.parentID + '"]')
                     : null;
                 (replies || list).appendChild(item);
             });
@@ -499,12 +500,13 @@
         });
     });
 
-    // Reply to a specific comment (like Facebook): a small form under the top-level comment
-    function replyForm(rootItem) {
-        let form = rootItem.querySelector(":scope > .ann-reply-form");
+    // Reply to a specific comment (like Facebook): a small form under that comment;
+    // the reply is shown under it, at any level.
+    function replyForm(commentItem) {
+        let form = commentItem.querySelector(":scope > .ann-reply-form");
         if (form) return form;
 
-        const id = "replyInput" + rootItem.dataset.rootId;
+        const id = "replyInput" + commentItem.dataset.commentId;
         form = document.createElement("form");
         form.className = "ann-reply-form";
         form.innerHTML =
@@ -516,11 +518,13 @@
             '<textarea id="' + id + '" class="cs-textarea" rows="1" maxlength="2000" placeholder="Write a reply… (Ctrl + Enter to post)" required></textarea>' +
             '<button type="submit" class="cs-btn cs-btn-primary cs-btn-sm"><i class="bi bi-send" aria-hidden="true"></i> Reply</button>' +
             "</div>";
-        rootItem.appendChild(form);
+        // Right below the comment's text, above the replies it already has.
+        const replies = commentItem.querySelector(":scope > .ann-replies");
+        commentItem.insertBefore(form, replies);
 
         const textarea = form.querySelector("textarea");
         const button = form.querySelector('button[type="submit"]');
-        const panel = rootItem.closest(".ann-comments");
+        const panel = commentItem.closest(".ann-comments");
 
         textarea.addEventListener("keydown", (event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -547,11 +551,11 @@
                 const data = await postJSON({
                     action: "add",
                     announceID: Number(panel.dataset.announceId),
-                    parentID: Number(form.dataset.parentId),
+                    parentID: Number(commentItem.dataset.commentId),
                     message,
                     seenUpTo: newestShown(panel)
                 });
-                const list = rootItem.querySelector(":scope > .ann-replies");
+                const list = commentItem.querySelector(":scope > .ann-replies");
                 const item = fromHTML(data.html);
                 if (item && list) {
                     list.appendChild(item);
@@ -576,17 +580,45 @@
         const reply = event.target.closest("[data-comment-reply]");
         if (!reply) return;
 
-        const panel = reply.closest(".ann-comments");
-        const rootItem = panel.querySelector('[data-root-id="' + reply.dataset.root + '"]');
-        if (!rootItem) return;
+        const commentItem = reply.closest(".ann-comment");
+        if (!commentItem) return;
 
-        const form = replyForm(rootItem);
-        form.dataset.parentId = reply.dataset.commentReply;
+        const form = replyForm(commentItem);
         form.querySelector("[data-reply-name]").textContent = reply.dataset.name;
         const textarea = form.querySelector("textarea");
         textarea.focus();
         form.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
+
+    /**
+     * After a comment was deleted: its replies stay. Move each one (with the
+     * replies below it) to its new place from the server and show its new
+     * heading ("Replying to a comment that was removed").
+     */
+    function moveReplies(panel, moved) {
+        const list = panel.querySelector("[data-comment-list]");
+        (moved || []).forEach((entry) => {
+            const item = panel.querySelector('[data-comment-id="' + entry.id + '"]');
+            const updated = fromHTML(entry.html || "");
+            if (!item || !updated) return;
+
+            const target = (entry.parentID && panel.querySelector('[data-replies-for="' + entry.parentID + '"]')) || list;
+            // Keep the order of the conversation (older comments have lower IDs).
+            const after = [...target.children].find((child) =>
+                child.matches(".ann-comment") && Number(child.dataset.commentId) > entry.id);
+            target.insertBefore(item, after || null);
+
+            const oldBody = item.querySelector(":scope > .ann-comment-body");
+            const newBody = updated.querySelector(":scope > .ann-comment-body");
+            if (oldBody && newBody) oldBody.replaceWith(newBody);
+            item.className = updated.className;
+            ["data-parent-id", "data-root-id"].forEach((name) => {
+                if (updated.hasAttribute(name)) item.setAttribute(name, updated.getAttribute(name));
+                else item.removeAttribute(name);
+            });
+            updateTimes(item);
+        });
+    }
 
     // Hide / show a resident's comment, delete the barangay's own comment
     document.addEventListener("click", async (event) => {
@@ -614,23 +646,12 @@
             });
             body = { action: "hide", commentID: Number(hide.dataset.commentHide), hidden: hiding };
         } else {
-            // Replies below this comment (direct and further down) are removed too.
-            let replyCount = 0;
-            const queue = [item.dataset.commentId];
-            const seen = new Set(queue);
-            while (queue.length) {
-                const parent = queue.shift();
-                panel.querySelectorAll('[data-parent-id="' + parent + '"]').forEach((child) => {
-                    if (seen.has(child.dataset.commentId)) return;
-                    seen.add(child.dataset.commentId);
-                    queue.push(child.dataset.commentId);
-                    replyCount++;
-                });
-            }
+            // Only this comment is removed; replies to it stay.
+            const hasReplies = !!item.querySelector(":scope > .ann-replies > .ann-comment");
             ok = await CS.confirm({
                 title: "Delete your comment?",
-                message: replyCount > 0
-                    ? "This comment and its " + replyCount + (replyCount === 1 ? " reply" : " replies") + " will be removed for everyone. This cannot be undone."
+                message: hasReplies
+                    ? "This comment will be removed for everyone. The replies to it will stay. This cannot be undone."
                     : "This comment will be removed for everyone. This cannot be undone.",
                 confirmText: "Yes, Delete",
                 danger: true,
@@ -644,6 +665,7 @@
         try {
             const data = await postJSON(body);
             if (remove) {
+                moveReplies(panel, data.moved);
                 (data.removed || []).forEach((id) => {
                     const gone = panel.querySelector('[data-comment-id="' + id + '"]');
                     if (gone) gone.remove();
@@ -659,6 +681,46 @@
             button.disabled = false;
             CS.toast(error.message, "error");
         }
+    });
+
+    /* ---------------------------------------------------------------------
+       "Just now", "2 minutes ago", … kept up to date while the page is open.
+       Each <time> has data-time (when it was posted) and data-now (the
+       server's clock when the HTML was made), so a wrong computer clock does
+       not matter. Same wording as csTimeAgo() in partial/helpers.php; after
+       30 days the date the server wrote stays.
+       --------------------------------------------------------------------- */
+    function timeAgo(seconds) {
+        if (seconds < 60) return "Just now";
+        if (seconds < 3600) {
+            const m = Math.floor(seconds / 60);
+            return m + (m === 1 ? " minute ago" : " minutes ago");
+        }
+        if (seconds < 86400) {
+            const h = Math.floor(seconds / 3600);
+            return h + (h === 1 ? " hour ago" : " hours ago");
+        }
+        const d = Math.floor(seconds / 86400);
+        return d + (d === 1 ? " day ago" : " days ago");
+    }
+
+    function updateTimes(root) {
+        (root || document).querySelectorAll(".ann-comment time[data-time]").forEach((time) => {
+            if (!time.dataset.offset) {
+                // Server clock minus this computer's clock, measured once.
+                time.dataset.offset = String(Number(time.dataset.now) * 1000 - Date.now());
+            }
+            let seconds = Math.floor((Date.now() + Number(time.dataset.offset)) / 1000) - Number(time.dataset.time);
+            if (seconds < 0 && seconds > -300) seconds = 0; // a few minutes ahead still counts as "just now"
+            if (seconds < 0 || seconds >= 86400 * 30) return;
+            const text = timeAgo(seconds);
+            if (time.textContent !== text) time.textContent = text;
+        });
+    }
+    updateTimes();
+    setInterval(() => updateTimes(), 30000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateTimes();
     });
 
     // Links like announcements.php#comments-34 open those comments straight away.

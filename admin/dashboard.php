@@ -303,9 +303,13 @@ include __DIR__ . "/partial/head.php";
                         <h2>Issue map</h2>
                         <p>Where reports are coming from.</p>
                     </div>
-                    <a class="cs-btn cs-btn-ghost cs-btn-sm" href="heatmap.php">Open Full Map</a>
+                    <!-- Opens this map full screen over the dashboard (the link is only the no-JavaScript fallback). -->
+                    <a class="cs-btn cs-btn-ghost cs-btn-sm" href="heatmap.php" data-map-fullscreen aria-controls="dashMapWrap">Open Full Map</a>
                 </div>
-                <div class="dash-map-wrap">
+                <div class="dash-map-wrap" id="dashMapWrap" aria-label="Issue map">
+                    <button type="button" class="cs-btn cs-btn-secondary cs-btn-sm dash-map-close" data-map-close hidden>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i> Close
+                    </button>
                     <div id="reportHeatmap" class="dash-map" role="img" aria-label="Map showing where reports were submitted"></div>
                     <div class="dash-map-legend" aria-hidden="true">
                         <span>Few reports</span>
@@ -385,6 +389,45 @@ include __DIR__ . "/partial/head.php";
             gradient: { 0.0: "#00c853", 0.25: "#ffff00", 0.5: "#ff9800", 0.75: "#ff5722", 1.0: "#ff0000" }
         }).addTo(map);
     }
+
+    /* "Open Full Map": the same map, full screen over the dashboard (no new page). */
+    const mapWrap = document.getElementById("dashMapWrap");
+    const openButton = document.querySelector("[data-map-fullscreen]");
+    const closeButton = mapWrap.querySelector("[data-map-close]");
+
+    function setFullScreen(open) {
+        mapWrap.classList.toggle("is-fullscreen", open);
+        document.body.classList.toggle("dash-map-open", open);
+        closeButton.hidden = !open;
+        if (open) {
+            mapWrap.setAttribute("role", "dialog");
+            mapWrap.setAttribute("aria-modal", "true");
+        } else {
+            mapWrap.removeAttribute("role");
+            mapWrap.removeAttribute("aria-modal");
+        }
+        // The map box changed size: let Leaflet redraw tiles and the heat layer, keeping the same center.
+        const center = map.getCenter();
+        requestAnimationFrame(() => {
+            map.invalidateSize();
+            map.setView(center, map.getZoom(), { animate: false });
+        });
+        (open ? closeButton : openButton).focus({ preventScroll: true });
+    }
+
+    openButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        setFullScreen(true);
+    });
+    closeButton.addEventListener("click", () => setFullScreen(false));
+    document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !mapWrap.classList.contains("is-fullscreen")) return;
+        if (document.querySelector(".cs-modal.is-open, .cs-drawer.is-open")) return; // those close first
+        setFullScreen(false);
+    });
+    window.addEventListener("resize", () => {
+        if (mapWrap.classList.contains("is-fullscreen")) map.invalidateSize();
+    });
 
     setTimeout(() => {
         map.invalidateSize();
