@@ -826,13 +826,24 @@ include __DIR__ . "/partial/head.php";
             <div class="cs-card-header">
                 <div>
                     <h2>Reports over time</h2>
-                    <p>Number of reports submitted each day, by status.</p>
+                    <?php
+                    // With a status chosen, the chart shows only that status (see the script below).
+                    $chartStatusName = "";
+                    foreach ($statuses as $status) {
+                        if ($status["statusID"] === $selectedStatus) {
+                            $chartStatusName = (string) $status["statusName"];
+                        }
+                    }
+                    ?>
+                    <p><?= $chartStatusName !== ""
+                        ? "Number of " . csEscape($chartStatusName) . " reports submitted each day."
+                        : "Number of reports submitted each day, by status." ?></p>
                 </div>
             </div>
             <div class="cs-card-body">
                 <?php if (count($chartLabels) > 0): ?>
                     <div class="analytics-chart">
-                        <canvas id="reportsOverTimeChart" role="img" aria-label="Line chart of daily reports by status"></canvas>
+                        <canvas id="reportsOverTimeChart" role="img" aria-label="<?= $chartStatusName !== "" ? "Line chart of daily " . csEscape($chartStatusName) . " reports" : "Line chart of daily reports by status" ?>"></canvas>
                     </div>
                 <?php else: ?>
                     <div class="cs-empty">
@@ -896,13 +907,16 @@ include __DIR__ . "/partial/head.php";
     const chartTotal = <?= json_encode($chartTotal, $jsonFlags) ?: "[]" ?>;
     const chartStatusData = <?= json_encode($chartStatusData, $jsonFlags) ?: "[]" ?>;
     const categoryData = <?= json_encode($categorySummary, $jsonFlags) ?: "[]" ?>;
+    const selectedStatus = <?= json_encode($selectedStatus, $jsonFlags) ?: '""' ?>;
 
-    // Same palette as the status badges and the mobile app.
+    // The status colours used everywhere in the admin site (css/citisense.css: --cs-pending, …).
+    const cssColor = (name, fallback) =>
+        getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
     const STATUS_COLORS = {
-        pending: "#d97706",
-        "in progress": "#2563eb",
-        resolved: "#16a34a",
-        overdue: "#dc2626"
+        pending: cssColor("--cs-pending", "#b45309"),
+        "in progress": cssColor("--cs-progress", "#2563eb"),
+        resolved: cssColor("--cs-resolved", "#16a34a"),
+        overdue: cssColor("--cs-overdue", "#dc2626")
     };
     const CATEGORY_COLORS = ["#2563eb", "#f59e0b", "#16a34a", "#8b5cf6", "#0ea5e9", "#ec4899", "#64748b", "#14b8a6"];
 
@@ -924,7 +938,8 @@ include __DIR__ . "/partial/head.php";
 
     const lineCanvas = document.getElementById("reportsOverTimeChart");
     if (lineCanvas) {
-        const datasets = [{
+        // A status is chosen in the filters: only its line (no "All reports" line, no other statuses).
+        const datasets = selectedStatus ? [] : [{
             label: "All reports",
             data: chartTotal,
             borderColor: "#0f1e46",
@@ -936,6 +951,7 @@ include __DIR__ . "/partial/head.php";
 
         chartStatusData
             .filter((status) => status.statusName.toLowerCase() !== "rejected")
+            .filter((status) => !selectedStatus || status.statusID === selectedStatus)
             .forEach((status) => {
                 const color = STATUS_COLORS[status.statusName.toLowerCase()] || "#64748b";
                 datasets.push({

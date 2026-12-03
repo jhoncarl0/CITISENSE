@@ -76,7 +76,8 @@ $periodOptions = [
     'day' => 'Within the Day',
     '3months' => 'Every 3 Months',
     '6months' => 'Every 6 Months',
-    'year' => 'Yearly'
+    'year' => 'Yearly',
+    'custom' => 'Custom Date Range'
 ];
 
 if (!array_key_exists($period, $periodOptions)) {
@@ -102,17 +103,38 @@ switch ($period) {
     case 'year':
         $start = $now->modify('-1 year');
         break;
+    case 'custom':
+        // From the start of the start date to the end of the end date (Philippine time),
+        // filtered below exactly like the other periods.
+        $customDate = static function (string $value) use ($now): ?DateTimeImmutable {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $now->getTimezone());
+            return $date && $date->format('Y-m-d') === $value ? $date : null;
+        };
+        $start = $customDate(trim((string) ($_GET['start_date'] ?? '')));
+        $customEnd = $customDate(trim((string) ($_GET['end_date'] ?? '')));
+        if (!$start || !$customEnd) {
+            http_response_code(400);
+            exit('Please choose a valid start date and end date.');
+        }
+        if ($customEnd < $start) {
+            http_response_code(400);
+            exit('The end date cannot be earlier than the start date.');
+        }
+        $endDate = $customEnd->modify('+1 day');
+        break;
 }
 
 $periodLabel = $periodOptions[$period];
 $monthLabel = $periodLabel;
 $rangeStartLabel = $start->format('F d, Y h:i A');
-$rangeEndLabel = $period === 'day'
+$rangeEndLabel = in_array($period, ['day', 'custom'], true)
     ? $endDate->modify('-1 second')->format('F d, Y h:i A')
     : $now->format('F d, Y h:i A');
 $rangeEnd = $rangeEndLabel;
 $generatedAt = $now->format('F d, Y h:i A');
-$filename = 'CitiSense_Analytics_' . $period . '_' . $now->format('Y_m_d_His');
+$filename = 'CitiSense_Analytics_' . $period . '_'
+    . ($period === 'custom' ? $start->format('Y_m_d') . '_to_' . $customEnd->format('Y_m_d') . '_' : '')
+    . $now->format('Y_m_d_His');
 
 /* One filter for every number below (same rules as the pages, see above). */
 [$mainSQL, $mainTypes, $mainParams] = csMainReportsCondition($conn, $barangayID);

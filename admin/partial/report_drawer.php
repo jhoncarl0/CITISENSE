@@ -5,6 +5,7 @@
  *
  * Included by every page that can open a report in place: Reports,
  * Possible Duplicates, Resident Feedback, Issue Map, Dashboard, Messages.
+ * Also the "Compare them side by side" window for possible duplicates.
  * The behaviour is in js/reports.js (loaded by report_drawer_scripts.php);
  * details are loaded from report_details.php when they are not on the page.
  * After an action the CURRENT page reloads, so the administrator stays where
@@ -23,6 +24,29 @@
     <div class="cs-drawer-body" id="reportDrawerContent"></div>
     <div class="rp-drawer-actions" id="reportDrawerActions"></div>
 </aside>
+
+<!-- COMPARE POSSIBLE DUPLICATES SIDE BY SIDE ("Compare them side by side" in the details panel) -->
+<div class="cs-modal rp-compare" id="compareModal" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+    <div class="cs-modal-dialog">
+        <div class="cs-modal-header">
+            <div>
+                <h2 id="compareTitle">Compare reports side by side</h2>
+                <p>Choose the reports to compare. Scroll sideways when there are many.</p>
+            </div>
+            <button type="button" class="cs-icon-btn" data-modal-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="cs-modal-body">
+            <fieldset class="rp-compare-pick">
+                <legend class="cs-label">Reports to compare</legend>
+                <div class="rp-compare-choices" id="compareChoices"></div>
+            </fieldset>
+            <div class="rp-compare-columns" id="compareColumns" tabindex="0" aria-label="Selected reports"></div>
+        </div>
+        <div class="cs-modal-footer">
+            <button type="button" class="cs-btn cs-btn-secondary" data-modal-close>Back to the report</button>
+        </div>
+    </div>
+</div>
 
 <!-- ACCEPT -->
 <div class="cs-modal" id="acceptModal" role="dialog" aria-modal="true" aria-labelledby="acceptTitle">

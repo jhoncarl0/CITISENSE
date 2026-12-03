@@ -1107,3 +1107,120 @@
 .rp-inherited-date i {
     color: var(--cs-primary);
 }
+
+/* "Compare them side by side" (possible duplicates): one column per chosen
+   report. Columns keep a readable width; with many reports the row scrolls
+   sideways instead of squeezing them. */
+.rp-compare .cs-modal-dialog {
+    width: min(1200px, 100%);
+}
+
+.rp-compare-pick {
+    margin: 0 0 16px;
+    padding: 0;
+    border: 0;
+}
+
+.rp-compare-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.rp-compare-choice-label {
+    flex-basis: 100%;
+    font-size: 14px;
+    color: var(--cs-subtle);
+}
+
+.rp-compare-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-surface, #fff);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.rp-compare-choice:has(input:checked) {
+    border-color: var(--cs-primary);
+    background: var(--cs-primary-soft);
+}
+
+.rp-compare-columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    overscroll-behavior-x: contain;
+}
+
+.rp-compare-column {
+    flex: 0 0 280px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-lg);
+    background: var(--cs-surface, #fff);
+}
+
+.rp-compare-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.rp-compare-head strong {
+    margin-right: auto;
+}
+
+.rp-compare-photo img {
+    height: 180px;
+    max-height: none;
+}
+
+.rp-no-photo.rp-compare-photo {
+    min-height: 120px;
+}
+
+.rp-compare-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+}
+
+.rp-compare-fact dt {
+    font-size: 13px;
+    color: var(--cs-subtle);
+}
+
+.rp-compare-fact dd {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.rp-compare-column > .cs-btn {
+    align-self: flex-start;
+    margin-top: auto;
+}
+
+.rp-compare-empty {
+    align-self: center;
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .rp-compare-column {
+        flex-basis: 250px;
+    }
+}

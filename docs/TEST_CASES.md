@@ -1,20 +1,20 @@
 # CitiSense Admin Test Cases
 
-Dec 1, 2026 · Admin website
+Dec 3, 2026 · Admin website
 
 ## How to use this document
 
-There are 76 manual test cases covering every feature added to the CitiSense admin website in November 2026. Run each one, write what happened in **Actual result**, and set **Status** to Pass, Fail or Blocked.
+There are 122 manual test cases covering every feature added to the CitiSense admin website in November and December 2026. Run each one, write what happened in **Actual result**, and set **Status** to Pass, Fail or Blocked.
 
 **Before testing, prepare:**
 
 - **Devices:** a computer with Chrome or Edge, an iPhone (Safari), an Android phone and a tablet. On the computer, the browser's developer tools (F12 › device toolbar) give the widths 1440, 1024, 768, 390 and 320 px.
 - **Database:** a test copy of the citisense database, not the live one (phpMyAdmin: Export, then Import as citisense_test, and set DB_NAME=citisense_test on the admin site). Some cases ban residents and change report statuses.
 - **Accounts:** the barangay admin account, two residents with the same first and last name (Resident A and Resident A2), Resident B, and at least 10 more residents so the Residents list has a second page.
-- **Data:** reports in every status (Pending, In Progress, Overdue, Resolved, Rejected); 2–3 Pending reports of the same type within about 60 m of each other (so they appear on Possible Duplicates); a Resolved report with resident feedback; an announcement with a resident's comment and a reply; a Messages conversation with Resident A.
+- **Data:** reports in every status (Pending, In Progress, Overdue, Resolved, Rejected); 2–3 Pending reports of the same type within about 60 m of each other (so they appear on Possible Duplicates); a Resolved report with resident feedback; an announcement with a resident's comment and a reply; a Messages conversation with Resident A; a Blocked Drainage report; reports on at least 3 different days in one month (for Download Summary); a second browser or phone with the CitiSense app to post comments, messages and feedback while the admin site is open.
 - **Backend:** the latest admin website deployed, and the scheduled Overdue check set up (php cron/check_overdue.php every 5 minutes, see REDESIGN_NOTES.md).
 
-**Columns:** ID, Scenario, Steps, Expected result, Actual result, Status. IDs are grouped by feature (VW = View, DP = duplicates, TZ = time zone, MP = Issue Map, AD = admin account, UI = layout, DT = duplicate dates, OD = Overdue, CT = counts, NW = new reports, BN = bans, RR = resident records, OT = other features), so a failed case can be referenced in a bug report.
+**Columns:** ID, Scenario, Steps, Expected result, Actual result, Status. IDs are grouped by feature (VW = View, DP = duplicates, TZ = time zone, MP = Issue Map, AD = admin account, UI = layout, DT = duplicate dates, OD = Overdue, CT = counts, NW = new reports, BN = bans, RR = resident records, OT = other features, LC = live counters, FM = full map, AC = announcement comments, FB = feedback list, DS = Download Summary, PU = pop-ups and photos, CP = compare side by side, AN = Analytics chart), so a failed case can be referenced in a bug report.
 
 **Useful SQL** (run on the test database in phpMyAdmin or MySQL Workbench; dates in the database are UTC):
 
@@ -36,6 +36,22 @@ SELECT reportA, reportB, decidedAt FROM duplicate_reviews WHERE decision = 'link
 
 -- Bans:
 SELECT userID, reason, bannedAt, liftedAt FROM user_bans ORDER BY banID DESC;
+
+-- Reports in a custom date range (Philippine dates, here Nov 1–30), counted like Download Summary
+-- (confirmed duplicates and Blocked Drainage left out):
+SELECT COUNT(*) AS total FROM reports r
+WHERE r.barangayID = 'BRG___'
+  AND r.dateReported >= CONVERT_TZ('2026-11-01 00:00:00', '+08:00', '+00:00')
+  AND r.dateReported <  CONVERT_TZ('2026-12-01 00:00:00', '+08:00', '+00:00')
+  AND r.reportID NOT IN (SELECT reportA COLLATE utf8mb4_unicode_ci FROM duplicate_reviews WHERE decision = 'linked')
+  AND r.categoryID NOT IN (SELECT categoryID FROM categories WHERE LOWER(TRIM(categoryName)) = 'blocked drainage');
+
+-- Announcement comments and which comment each one replies to:
+SELECT c.commentID, c.senderType, c.message, c.created_at, m.parentID AS replyTo
+FROM announcement_comments c
+LEFT JOIN message_replies m ON m.itemType = 'announcement_comment' AND m.itemID = c.commentID
+WHERE c.announceID = ___ ORDER BY c.commentID;
+
 ```
 
 ## 1. Opening a report in place (View)
@@ -201,7 +217,111 @@ A resident's name or picture opens their record on the Residents page, found by 
 | RR-03 | From Messages | Open Resident A's conversation › click the name and picture in the header, on one of their messages, and Open in Residents in Profile. Click a resident in the conversation list. | The first three open Resident A's record. The conversation list still opens the conversation. | | |
 | RR-04 | Banned resident | Ban Resident A, then open their conversation in Messages. | A red Banned tag shows next to the name. The name, picture and "Open in Banned Users" open Banned Users with the row highlighted. | | |
 
-## 13. Everything else still works
+## 13. Live counters in the menu
+
+Menu badges update by themselves (every 20 seconds on Announcements, every minute elsewhere). Announcements, Messages and Resident Feedback go down when the items are really viewed. Reports and Possible Duplicates change only when the admin acts on a report, not by viewing the page.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| LC-01 | New comments raise the badge | Admin on the Dashboard. A resident comments on two announcements in the app. Wait 1 minute (no reload). | The Announcements badge goes up by 2. | | |
+| LC-02 | Viewing lowers the badge | Open Announcements. Note the badge and each "N new". Open the comments of one announcement with new comments. | Its "N new" disappears and the menu badge goes down by that number at once, without reloading. Other announcements keep theirs. | | |
+| LC-03 | Not counted before viewing | Open Announcements but do not open any comments. Switch to another browser tab for 1 minute, then reload. | The badges are unchanged: comments count as viewed only when opened and on screen. | | |
+| LC-04 | New comment while comments are open | Keep an announcement's comments open. A resident comments on it in the app. Wait 20 seconds. | The comment appears once (no duplicate), and the badge does not go up (it was seen). | | |
+| LC-05 | Messages badge | Admin on the Dashboard. Resident A sends a message in the app; wait 1 minute. Open Messages › Resident A's conversation. Resident A sends another message; wait 15 seconds. | The badge goes up without reloading, goes down when the conversation is opened, and the second message appears in the open conversation while the badge stays down. | | |
+| LC-06 | Feedback badge | Admin on the Dashboard. A resident gives feedback on a resolved report; wait 1 minute. Open Resident Feedback. | The badge goes up without reloading, then goes to 0 on the Feedback page. | | |
+| LC-07 | Reports and Possible Duplicates | Open Reports › New tab and Possible Duplicates; wait 1 minute on each. Then accept a new report, and mark a group on Possible Duplicates. | Viewing does not change either badge. Accepting lowers the Reports badge; deciding on the group lowers the Possible Duplicates badge. | | |
+| LC-08 | Menu and page agree | Compare: Reports badge vs. the New tab count; Announcements badge vs. the sum of "N new"; Messages badge vs. unread conversations. | The numbers are the same. | | |
+
+## 14. Dashboard full map
+
+Open Full Map shows the dashboard map full screen over the dashboard.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| FM-01 | Opens over the dashboard | Dashboard › Issue map › Open Full Map. | The map fills the screen. The address is still dashboard.php and no new tab opens. | | |
+| FM-02 | Map controls | In full screen: zoom with + / −, the mouse wheel and pinch (phone); drag the map. | All work. The hot spots and the map fill the whole screen (no grey areas). | | |
+| FM-03 | Close | Close with the Close button. Open again and press Escape. | The dashboard is back, the map is its normal size with no grey areas, and the page scrolls normally. | | |
+| FM-04 | Phones and tablets | At 390 and 768 px: open the full map, rotate the device, close it. | The map covers the top bar and menu, Close is visible, nothing behind it scrolls, and it resizes when rotated. | | |
+
+## 15. Announcement comments
+
+Live times, replies under the comment they answer, deleting a comment keeps its replies, and the admin's picture.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| AC-01 | Times update by themselves | Post a comment. Keep the page open 2 minutes without reloading. Hover over the time. | "Just now" changes to "1 minute ago", then "2 minutes ago". Hovering shows the exact date and time. | | |
+| AC-02 | Times are right | A resident comments in the app. Check its time on the admin site, also after reloading. | "Just now" / minutes ago matching when it was posted, never a future time or a wrong hour. | | |
+| AC-03 | Reply to a comment | Click Reply on a resident's top-level comment and post a reply. | The reply appears under that comment with "Replying to <name>". | | |
+| AC-04 | Reply to a reply | Click Reply on a reply (2nd level), post; then reply to that reply (3rd and 4th level). | Each reply appears under the exact comment it answers (not at the top), with "Replying to <that person>". Deep levels stay readable on a phone. | | |
+| AC-05 | Replies from the app | In the app, a resident replies to one of the replies. Keep the comments open 20 seconds. | The reply appears under the right comment, once. | | |
+| AC-06 | Admin deletes a comment with replies | Delete one of the barangay's comments that has replies › read the confirmation › confirm. Reload. | The message says the replies will stay. Only that comment is removed; its replies stay in place and show "Replying to a comment that was removed". Same after reload and in the app. | | |
+| AC-07 | Resident deletes a comment with replies | Keep the comments open. In the app, the resident deletes their comment that has replies. Wait 20 seconds (no reload). | The comment disappears; its replies stay with "Replying to a comment that was removed". The "N comments" text updates. | | |
+| AC-08 | Label only when needed | Look at replies whose comment still exists, and delete a comment that has no replies. | "Replying to a comment that was removed" shows only on replies to deleted comments. A comment without replies just disappears. | | |
+| AC-09 | Admin's picture | Settings › change the admin picture. Open Announcements. Then remove the picture (or use an admin with none). | The new picture shows beside all admin comments and replies, old ones too. With no picture, the megaphone icon shows. | | |
+| AC-10 | Permissions | Look at the buttons on resident and barangay comments. | Barangay comments have Delete; residents' comments have only Hide / Show again. | | |
+
+AC-07 depends on the app: if the app deletes the replies together with the comment, they cannot be shown. Report that to the app developers.
+
+## 16. Resident Feedback list
+
+New feedback appears on the Feedback page while it is open.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| FB-01 | New feedback while the page is open | Open Resident Feedback. A resident gives feedback in the app. Wait 1 minute (no reload). | It appears at the top with a New tag; the summary numbers update; the menu badge stays 0. Items already tagged New / Updated keep their tag. | | |
+| FB-02 | Page in the background | Open Resident Feedback, switch to another tab, give feedback in the app, wait 1 minute, come back. | The list updates only after coming back (within a minute). | | |
+| FB-03 | Buttons after an update | After FB-01, click View Report and Message Resident on the new item. | Both work. | | |
+
+## 17. Download Summary and custom date range
+
+Reports › Download Summary. Same counting as the Dashboard and Analytics: confirmed duplicates count with their main report, Blocked Drainage is left out, statuses are current.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| DS-01 | Predefined periods | Download Today, Last 3 months, Last 6 months and Last 12 months, each as PDF, Word and CSV. | Each downloads and opens, with the same layout as before. Totals match the Dashboard / Analytics for the same period; no Blocked Drainage reports. | | |
+| DS-02 | Custom date option | Time period › Custom date range. Then choose Last 3 months again. | Start date and End date appear for the custom range and disappear for the other periods. | | |
+| DS-03 | Custom range content | Custom date range Nov 1–Nov 30 (a month with reports) › CSV. Compare with the custom-range SQL. | "Custom Date Range", from Nov 1 12:00 AM to Nov 30 11:59 PM. Only reports dated within it are listed; totals, types, statuses and percentages match the SQL. | | |
+| DS-04 | One day and edges | Start = End = a day with reports. Then a range ending the day before a report. | Only that day's reports (including late-evening ones). The report on the next day is not included. | | |
+| DS-05 | Range with no reports | Choose dates with no reports. | The file downloads with total 0 and the "No reports were submitted…" message. | | |
+| DS-06 | Invalid range | End date earlier than the start date › Download. Then leave a date empty › Download. Then fix the dates. | "The end date cannot be earlier than the start date." / "Please choose both a start date and an end date." and no download. After fixing, the message goes away and the file downloads. | | |
+| DS-07 | All file types | Custom range as PDF, Word and CSV. | All open with the same layout as the other periods; the file name includes the dates. | | |
+| DS-08 | Direct address | Open export_reports.php?period=custom&format=csv&start_date=2026-11-30&end_date=2026-11-01. | No file; the message "The end date cannot be earlier than the start date." | | |
+
+## 18. Pop-up windows and report photos
+
+Dialogs are centred boxes; report photos open in an overlay on the same page.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| PU-01 | Dialog size | At 1440 and 390 px open Download Summary, Reject report and a confirmation. | Each is a centred box (not full width, not a bottom sheet). Buttons stay visible; long content scrolls inside. | | |
+| PU-02 | Escape closes the top window only | Open a report's details, then Reject. Press Escape twice. | The first Escape closes only the dialog; the second closes the details. | | |
+| PU-03 | Report photo overlay | Report details › click the main photo, then Photo 2. Use the arrows, click outside, press Escape. Ctrl/Cmd-click a photo. | The photo opens over the page with correct proportions, inside the screen; arrows switch photos; each way closes it. Ctrl/Cmd-click opens a new tab. | | |
+| PU-04 | Photos on Possible Duplicates | Possible Duplicates › click a report photo. | It opens in the same overlay. | | |
+
+## 19. Compare possible duplicates side by side
+
+In a possible duplicate's details, "Compare them side by side" opens a window with one column per chosen report.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| CP-01 | Open the comparison | Possible Duplicates › View Report on a report in a group › Compare them side by side. | A window opens over the page (same address). All reports of that group are ticked and each has a column: photo, status, type of issue, title, description, location, date reported, reported by (and target date if set). | | |
+| CP-02 | Choose reports | Untick one report; tick a report under "Other possible duplicates"; untick all. | Its column disappears / appears. With none ticked: "Choose at least one report above." | | |
+| CP-03 | Many reports | Tick 5 or more reports, at 1440 px and on a phone. | Columns keep their width; the row scrolls sideways; the page itself does not scroll sideways. | | |
+| CP-04 | Photos | Click a photo in a column, then "Photo 2" if shown. Press Escape. | The photo opens in the overlay; Escape closes only the photo. | | |
+| CP-05 | Close and back | Close with the X, with "Back to the report" and with Escape. Then reopen and click "Open this report" in another column. | Each closes the window and the report's details are still open. "Open this report" shows that report's details. | | |
+| CP-06 | From other pages | Reports › View a report marked "This may be a duplicate" › Compare them side by side. | The same window opens on the Reports page with the group's reports. | | |
+
+## 20. Analytics: reports over time by status
+
+Analytics › Reports over time follows the Status filter.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| AN-01 | All statuses | Analytics with Status = All statuses. | Lines for All reports, Pending, In Progress, Resolved and Overdue, as before. | | |
+| AN-02 | One status | Status = In Progress › Apply. Repeat for Pending, Resolved and Overdue. | Only that status's line, in its usual colour (same as its badge), with only its name in the legend, and the text "Number of In Progress reports submitted each day." | | |
+| AN-03 | With dates | Choose a status and a date range › Apply. | Only that status's line, only within the dates; the filters keep their values. | | |
+
+## 21. Everything else still works
 
 Existing features should work as before.
 
