@@ -1,7 +1,7 @@
 /* ==========================================================================
    CitiSense Admin — live report counts
    --------------------------------------------------------------------------
-   Every minute (and when the tab becomes visible again) asks
+   Every 20 seconds (and when the tab becomes visible again) asks
    report_counts.php for the current counts. That request also runs the
    automatic Overdue check on the server. Then it updates, without a reload:
      [data-live-count="key"]   the number (keys: total, new, pending,
@@ -22,15 +22,16 @@
    event "cs:live-data" (js/announcements.js updates its "N new" badges and
    open comment lists from it). Pages can push a fresher number with
    CitiSense.applyLiveCounts({ comments: 2 }) and ask for a check now with
-   CitiSense.checkLive(). On the Announcements page the check runs every
-   20 seconds, elsewhere every minute.
+   CitiSense.checkLive(). The check runs every 20 seconds on every page.
+   The "new" (Reports) and "possibleDuplicates" numbers only go up here; they
+   go down only after the administrator acts on a report (page reload).
    ========================================================================== */
 
 (function () {
     "use strict";
 
-    const onAnnouncements = /\/announcements\.php$/.test(window.location.pathname);
-    const INTERVAL = onAnnouncements ? 20000 : 60000;
+    const INTERVAL = 20000;
+    const ONLY_UP = ["new", "possibleDuplicates"];
     const source = document.getElementById("csReportCounts");
     let known = null;
     try {
@@ -116,6 +117,14 @@
 
             const before = known;
             known = data.counts;
+            // New reports and possible duplicates only go UP automatically. They go down when the
+            // administrator acts on a report (the page then reloads with the new numbers), never by
+            // themselves (e.g. when the automatic Overdue check changes a Pending report).
+            ONLY_UP.forEach((key) => {
+                if (typeof before[key] === "number" && typeof known[key] === "number") {
+                    known[key] = Math.max(before[key], known[key]);
+                }
+            });
             apply(known);
             document.dispatchEvent(new CustomEvent("cs:live-data", { detail: data }));
 

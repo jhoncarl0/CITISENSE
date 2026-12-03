@@ -619,3 +619,10 @@ No database table or column was changed.
 ## Top bar on smaller screens (3 Dec 2026)
 * Tablets and phones (1024 px and narrower): the Menu button is on the left and CitiSense on the right
   (one CSS `order` rule on `.cs-topbar .cs-brand`). The menu itself is unchanged. `$csAssetVersion` 2.7.
+
+## Live counters every 20 seconds; Reports and Possible Duplicates only go up (3 Dec 2026)
+* `js/report-live.js` checks the counts every 20 seconds on every page (was 1 minute outside Announcements).
+* The Reports "new" number (menu badge, Dashboard box) and the Possible Duplicates badge only go UP
+  automatically. They go down only when the administrator acts on a report (the page reloads with the new
+  numbers), never by themselves, e.g. not when the automatic Overdue check changes a Pending report.
+  `$csAssetVersion` 2.8.
