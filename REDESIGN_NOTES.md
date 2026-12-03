@@ -615,3 +615,7 @@ No database table or column was changed.
   tokens (--cs-pending, --cs-progress, --cs-resolved, --cs-overdue); Pending was a slightly lighter orange
   in this chart only.
 * `$csAssetVersion` 2.6 so browsers load the new scripts and styles.
+
+## Top bar on smaller screens (3 Dec 2026)
+* Tablets and phones (1024 px and narrower): the Menu button is on the left and CitiSense on the right
+  (one CSS `order` rule on `.cs-topbar .cs-brand`). The menu itself is unchanged. `$csAssetVersion` 2.7.
