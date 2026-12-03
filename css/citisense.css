@@ -1704,7 +1704,9 @@ video {
         border-bottom: 1px solid var(--cs-border);
     }
 
+    /* Menu button on the left, CitiSense on the right. */
     .cs-topbar .cs-brand {
+        order: 2;
         padding: 0;
     }
 
