@@ -11,6 +11,7 @@
  *   counts.comments      all new comments (the Announcements menu badge)
  *   comments.unread      [announceID => new comments] (the "N new" badges)
  *   comments.latest      [announceID => newest comment ID] (open lists fetch what they lack)
+ *   comments.count       [announceID => number of comments] (lists notice deleted comments)
  *
  * And the other menu badges: counts.messages (residents with unread
  * messages), counts.feedback (new feedback) and counts.possibleDuplicates
@@ -65,6 +66,7 @@ try {
         "comments" => [
             "unread" => (object) $comments["byAnnouncement"],
             "latest" => (object) $comments["latest"],
+            "count" => (object) $comments["count"],
         ],
     ]);
 } catch (Throwable $error) {

@@ -390,6 +390,7 @@
                     : null;
                 (replies || list).appendChild(item);
             });
+            removeDeleted(panel, data);
             refresh(panel, data);
             applyNumbers(panel, data);
             if (atBottom) list.scrollTop = list.scrollHeight;
@@ -401,14 +402,39 @@
         }
     }
 
+    /**
+     * Comments deleted meanwhile (by a resident in the app, or in another
+     * tab) leave the list; their replies stay and move to the place the
+     * server gives ("Replying to a comment that was removed").
+     */
+    function removeDeleted(panel, data) {
+        if (!Array.isArray(data.ids)) return;
+        const exists = new Set(data.ids.map(Number));
+        const toMove = (data.placed || []).filter((entry) => {
+            const item = panel.querySelector('[data-comment-id="' + entry.id + '"]');
+            if (!item || !item.parentElement) return false;
+            const wanted = entry.parentID ? String(entry.parentID) : "";
+            return (item.parentElement.dataset.repliesFor || "") !== wanted
+                || !item.querySelector(":scope > .ann-comment-body .ann-reply-to.is-missing");
+        });
+        moveReplies(panel, toMove);
+        panel.querySelectorAll("[data-comment-id]").forEach((item) => {
+            if (!exists.has(Number(item.dataset.commentId))) item.remove();
+        });
+    }
+
     /* Every update from js/report-live.js (every 20 seconds on this page). */
     document.addEventListener("cs:live-data", (event) => {
         const info = (event.detail && event.detail.comments) || {};
         const unread = info.unread || {};
         const latest = info.latest || {};
+        const counts = info.count || null;
         document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => {
             const id = panel.dataset.announceId;
-            if (!panel.hidden && (Number(latest[id]) || 0) > newestShown(panel)) {
+            // A different number of comments than on the page: one was added or deleted.
+            const countChanged = counts !== null
+                && (Number(counts[id]) || 0) !== panel.querySelectorAll("[data-comment-id]").length;
+            if ((!panel.hidden && (Number(latest[id]) || 0) > newestShown(panel)) || countChanged) {
                 addNewComments(panel); // also updates the badges and marks shown comments as viewed
             } else {
                 setNewBadge(toggleFor(panel), Number(unread[id]) || 0);

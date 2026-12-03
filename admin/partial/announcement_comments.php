@@ -184,13 +184,14 @@ if (!function_exists("annLoadComments")) {
      *   total          new comments on all announcements (the "Announcements" menu badge)
      *   byAnnouncement [announceID => new comments]    (the "N new" badge on each announcement)
      *   latest         [announceID => newest comment ID] (lets an open comment list fetch what it lacks)
+     *   count          [announceID => comments, hidden ones included] (a lower number means one was deleted)
      * Same rule as annLoadComments(): a visible resident comment posted after
      * both the barangay's last view of that announcement's comments
      * (message_reads) and the barangay's own latest comment there.
      */
     function annUnreadCommentCounts(mysqli $conn, string $barangayID): array
     {
-        $out = ["total" => 0, "byAnnouncement" => [], "latest" => []];
+        $out = ["total" => 0, "byAnnouncement" => [], "latest" => [], "count" => []];
         try {
             $stmt = $conn->prepare(
                 "SELECT c.commentID, c.announceID, c.senderType, c.isHidden, c.created_at
@@ -213,6 +214,7 @@ if (!function_exists("annLoadComments")) {
         foreach ($rows as $row) {
             $id = (int) $row["announceID"];
             $out["latest"][$id] = max($out["latest"][$id] ?? 0, (int) $row["commentID"]);
+            $out["count"][$id] = ($out["count"][$id] ?? 0) + 1;
             if ($row["senderType"] === "barangay") {
                 $lastBarangay[$id] = (string) $row["created_at"];
             }

@@ -13,7 +13,10 @@
  *                                                               newest one that was shown (57); later
  *                                                               comments stay new
  *   { "action": "since",  "announceID": 34, "after": 57 }        comments newer than 57 (HTML), to add
- *                                                               to an open comment list without reloading
+ *                                                               to an open comment list without reloading;
+ *                                                               also the IDs that still exist, so comments
+ *                                                               deleted meanwhile leave the list (their
+ *                                                               replies stay, see "placed")
  *
  * "read" and "since" also return the new-comment numbers (this announcement
  * and all announcements), so the page badge and the menu badge stay in step.
@@ -268,9 +271,27 @@ try {
                 ];
             }
         }
+        // Comments deleted meanwhile (e.g. by a resident in the app): every comment that still
+        // exists, and the new place of replies whose comment was removed.
+        $ids = [];
+        $placed = [];
+        foreach ($entry["comments"] as $comment) {
+            $ids[] = $comment["id"];
+            if (!empty($comment["parentRemoved"]) && $comment["id"] <= $after) {
+                $full = annFindComment($entry, $comment["id"]);
+                $placed[] = [
+                    "id" => $comment["id"],
+                    "parentID" => (int) $comment["parentID"],
+                    "html" => $full ? annCommentHtml($full) : "",
+                ];
+            }
+        }
+
         commentsResponse(200, [
             "success" => true,
             "items" => $items,
+            "ids" => $ids,
+            "placed" => $placed,
             "summary" => annCommentSummary($entry["total"], $entry["residents"]),
             "count" => count($entry["comments"]),
         ] + $unreadFor($announceID));

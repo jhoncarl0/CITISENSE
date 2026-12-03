@@ -584,3 +584,12 @@ No database table or column was changed.
   No database changes.
 * The administrator's own profile picture is shown beside their comments (megaphone icon only when there
   is no picture).
+* Comments deleted while the Announcements page is open (by a resident in the app, or in another tab) leave
+  the list at the next live check (every 20 seconds), without reloading; their replies stay and move as
+  above. The "N comments" text updates too. (`report_counts.php` now also sends the number of comments per
+  announcement; the `since` action sends the IDs that still exist.)
+
+### Resident Feedback list updates by itself
+* When new or updated feedback arrives while the Feedback page is open (and in front of the administrator),
+  the list and the summary numbers are loaded again without reloading. This counts as seeing it, like
+  opening the page, so the menu badge goes back to 0. Items already tagged New / Updated keep their tag.
