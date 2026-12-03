@@ -9,8 +9,10 @@
  * so a comment always looks the same however it got on the page.
  *
  * Replies (like Facebook): message_replies links a reply to the comment it
- * answers. Replies are shown one level deep, under their top-level comment;
- * a reply to a reply also goes there and names the person it answers.
+ * answers. Each reply is shown under the comment it answers (any number of
+ * levels) and says "Replying to <name>". Deleting a comment keeps its
+ * replies: they move up to the nearest comment that still exists (or become
+ * top-level) and say "Replying to a comment that was removed".
  *
  * "New" = a visible resident comment newer than both the barangay's last
  * visit to that announcement's comments (message_reads) and the barangay's
@@ -24,7 +26,7 @@ if (!function_exists("annLoadComments")) {
 
     /**
      * Comments for the given announcements, oldest first.
-     * Returns [announceID => ["comments" => [...flat...], "threads" => [top-level comments, each with "replies"],
+     * Returns [announceID => ["comments" => [...flat...], "threads" => [top-level comments, each with "replies" (nested)],
      *                        "total" => int, "residents" => int, "unread" => int]].
      * total and residents count visible comments only; hidden ones are listed for the admin but not counted.
      */
@@ -53,16 +55,7 @@ if (!function_exists("annLoadComments")) {
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        $lastRead = [];
-        $stmt = $conn->prepare(
-            "SELECT threadID, lastReadAt FROM message_reads WHERE threadType = 'announcement' AND barangayID = ?"
-        );
-        $stmt->bind_param("s", $barangayID);
-        $stmt->execute();
-        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
-            $lastRead[(int) $row["threadID"]] = (string) $row["lastReadAt"];
-        }
-        $stmt->close();
+        $lastRead = annLastReadTimes($conn, $barangayID);
 
         $lastBarangay = [];
         foreach ($rows as $row) {
@@ -89,14 +82,45 @@ if (!function_exists("annLoadComments")) {
             }
         }
 
-        /* Replies: which comment each one answers, grouped under its top-level comment. */
+        /* Replies: which comment each one answers (message_replies). */
         $all = [];
         foreach ($data as $entry) {
             foreach ($entry["comments"] as $comment) {
                 $all[] = ["announcement_comment", $comment["id"]];
             }
         }
-        $parents = $all ? csReplyParents($conn, $all) : [];
+        $links = [];
+        foreach (($all ? csReplyParents($conn, $all) : []) as $key => $parent) {
+            $links[(int) substr($key, strlen("announcement_comment:"))] = (int) $parent["id"];
+        }
+
+        /*
+         * A deleted comment keeps its own link (see the "delete" action), so
+         * a reply whose parent was removed can still be placed under the
+         * nearest comment that exists. Look up the links of removed parents,
+         * a few levels up.
+         */
+        $existing = [];
+        foreach ($data as $entry) {
+            foreach ($entry["comments"] as $comment) {
+                $existing[$comment["id"]] = true;
+            }
+        }
+        for ($round = 0; $round < 10; $round++) {
+            $missing = [];
+            foreach ($links as $parentID) {
+                if (!isset($existing[$parentID]) && !array_key_exists($parentID, $links)) {
+                    $missing[$parentID] = ["announcement_comment", $parentID];
+                }
+            }
+            if (!$missing) {
+                break;
+            }
+            $found = csReplyParents($conn, array_values($missing));
+            foreach ($missing as $parentID => $item) {
+                $links[$parentID] = (int) ($found["announcement_comment:" . $parentID]["id"] ?? 0);
+            }
+        }
 
         foreach ($data as &$entry) {
             $byID = [];
@@ -105,9 +129,16 @@ if (!function_exists("annLoadComments")) {
             }
 
             foreach ($entry["comments"] as &$comment) {
-                $parent = $parents["announcement_comment:" . $comment["id"]] ?? null;
-                $comment["parentID"] = ($parent && isset($byID[$parent["id"]])) ? $parent["id"] : 0;
-                $comment["parentMissing"] = $parent && !isset($byID[$parent["id"]]);
+                // Walk up past removed comments to the nearest one that still exists.
+                $parentID = $links[$comment["id"]] ?? 0;
+                $removed = false;
+                $guard = 0;
+                while ($parentID && !isset($byID[$parentID]) && $guard++ < 100) {
+                    $removed = true;
+                    $parentID = $links[$parentID] ?? 0;
+                }
+                $comment["parentID"] = isset($byID[$parentID]) ? $parentID : 0;
+                $comment["parentRemoved"] = $removed;
             }
             unset($comment);
 
@@ -118,41 +149,157 @@ if (!function_exists("annLoadComments")) {
                     $root = $up;
                 }
                 $comment["rootID"] = $root;
-                $comment["replyToName"] = ($comment["parentID"] && $comment["parentID"] !== $root)
+                $comment["replyToName"] = ($comment["parentID"] && !$comment["parentRemoved"])
                     ? $entry["comments"][$byID[$comment["parentID"]]]["name"]
                     : "";
             }
             unset($comment);
 
-            $threads = [];
+            // Each comment with its own replies below it, as many levels as there are.
+            $children = [];
             foreach ($entry["comments"] as $comment) {
-                if ($comment["rootID"] === $comment["id"]) {
-                    $threads[$comment["id"]] = $comment + ["replies" => []];
-                }
+                $children[$comment["parentID"]][] = $comment["id"];
             }
-            foreach ($entry["comments"] as $comment) {
-                if ($comment["rootID"] !== $comment["id"]) {
-                    $threads[$comment["rootID"]]["replies"][] = $comment;
+            $build = static function (int $id, int $depth) use (&$build, &$entry, $byID, $children): array {
+                $node = $entry["comments"][$byID[$id]] + ["replies" => []];
+                foreach ($children[$id] ?? [] as $childID) {
+                    if ($depth < 100) {
+                        $node["replies"][] = $build($childID, $depth + 1);
+                    }
                 }
+                return $node;
+            };
+            $entry["threads"] = [];
+            foreach ($children[0] ?? [] as $topID) {
+                $entry["threads"][] = $build($topID, 0);
             }
-            $entry["threads"] = array_values($threads);
         }
         unset($entry);
 
         return $data;
     }
 
-    /** One comment (with its replies when it is a top-level comment), found by ID. */
+    /**
+     * New-comment numbers for the whole barangay, from the database only:
+     *   total          new comments on all announcements (the "Announcements" menu badge)
+     *   byAnnouncement [announceID => new comments]    (the "N new" badge on each announcement)
+     *   latest         [announceID => newest comment ID] (lets an open comment list fetch what it lacks)
+     *   count          [announceID => comments, hidden ones included] (a lower number means one was deleted)
+     * Same rule as annLoadComments(): a visible resident comment posted after
+     * both the barangay's last view of that announcement's comments
+     * (message_reads) and the barangay's own latest comment there.
+     */
+    function annUnreadCommentCounts(mysqli $conn, string $barangayID): array
+    {
+        $out = ["total" => 0, "byAnnouncement" => [], "latest" => [], "count" => []];
+        try {
+            $stmt = $conn->prepare(
+                "SELECT c.commentID, c.announceID, c.senderType, c.isHidden, c.created_at
+                 FROM announcement_comments c
+                 INNER JOIN announcements a ON a.announceID = c.announceID
+                 WHERE a.barangayID = ?
+                 ORDER BY c.created_at ASC, c.commentID ASC"
+            );
+            $stmt->bind_param("s", $barangayID);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+
+            $lastRead = annLastReadTimes($conn, $barangayID);
+        } catch (Throwable $error) {
+            return $out; // tables not created yet
+        }
+
+        $lastBarangay = [];
+        foreach ($rows as $row) {
+            $id = (int) $row["announceID"];
+            $out["latest"][$id] = max($out["latest"][$id] ?? 0, (int) $row["commentID"]);
+            $out["count"][$id] = ($out["count"][$id] ?? 0) + 1;
+            if ($row["senderType"] === "barangay") {
+                $lastBarangay[$id] = (string) $row["created_at"];
+            }
+        }
+        foreach ($rows as $row) {
+            $id = (int) $row["announceID"];
+            $seenUntil = max($lastRead[$id] ?? "", $lastBarangay[$id] ?? "");
+            if ($row["senderType"] !== "barangay" && empty($row["isHidden"]) && (string) $row["created_at"] > $seenUntil) {
+                $out["byAnnouncement"][$id] = ($out["byAnnouncement"][$id] ?? 0) + 1;
+                $out["total"]++;
+            }
+        }
+
+        return $out;
+    }
+
+    /** [announceID => lastReadAt] for the barangay (when its comments were last viewed). */
+    function annLastReadTimes(mysqli $conn, string $barangayID): array
+    {
+        $times = [];
+        $stmt = $conn->prepare(
+            "SELECT threadID, lastReadAt FROM message_reads WHERE threadType = 'announcement' AND barangayID = ?"
+        );
+        $stmt->bind_param("s", $barangayID);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $times[(int) $row["threadID"]] = (string) $row["lastReadAt"];
+        }
+        $stmt->close();
+        return $times;
+    }
+
+    /**
+     * Mark the comments of an announcement as viewed UP TO a comment the
+     * administrator actually saw (the newest one shown on the page). Comments
+     * that arrived later stay new. The mark only moves forward, so viewing an
+     * old page never makes seen comments new again.
+     */
+    function annMarkCommentsReadUpTo(mysqli $conn, string $barangayID, int $announceID, int $upToCommentID): void
+    {
+        $stmt = $conn->prepare(
+            "SELECT created_at FROM announcement_comments WHERE announceID = ? AND commentID = ? LIMIT 1"
+        );
+        $stmt->bind_param("ii", $announceID, $upToCommentID);
+        $stmt->execute();
+        $seenAt = (string) ($stmt->get_result()->fetch_assoc()["created_at"] ?? "");
+        $stmt->close();
+        if ($seenAt === "") {
+            return;
+        }
+
+        $thread = (string) $announceID;
+        $current = annLastReadTimes($conn, $barangayID)[$announceID] ?? "";
+        if ($current !== "" && $current >= $seenAt) {
+            return;
+        }
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("DELETE FROM message_reads WHERE threadType = 'announcement' AND threadID = ? AND barangayID = ?");
+            $stmt->bind_param("ss", $thread, $barangayID);
+            $stmt->execute();
+            $stmt->close();
+            $stmt = $conn->prepare("INSERT INTO message_reads (threadType, threadID, barangayID, lastReadAt) VALUES ('announcement', ?, ?, ?)");
+            $stmt->bind_param("sss", $thread, $barangayID, $seenAt);
+            $stmt->execute();
+            $stmt->close();
+            $conn->commit();
+        } catch (Throwable $error) {
+            $conn->rollback();
+            throw $error;
+        }
+    }
+
+    /** One comment (with the replies below it), found by ID. */
     function annFindComment(array $entry, int $commentID): ?array
     {
-        foreach ($entry["threads"] as $thread) {
-            if ($thread["id"] === $commentID) {
-                return $thread;
+        $stack = $entry["threads"];
+        while ($stack) {
+            $node = array_shift($stack);
+            if ($node["id"] === $commentID) {
+                return $node;
             }
-            foreach ($thread["replies"] as $reply) {
-                if ($reply["id"] === $commentID) {
-                    return $reply;
-                }
+            foreach ($node["replies"] ?? [] as $reply) {
+                $stack[] = $reply;
             }
         }
         return null;
@@ -227,15 +374,16 @@ if (!function_exists("annLoadComments")) {
             . ($comment["hidden"] ? " is-hidden" : "")
             . ($comment["isNew"] ? " is-new" : "");
 
-        if ($comment["fromBarangay"]) {
-            $avatar = '<i class="bi bi-megaphone-fill" aria-hidden="true"></i>';
-        } elseif ($comment["avatar"] !== "") {
+        if ($comment["avatar"] !== "") {
+            // The poster's own picture, the administrator's too (from the Settings page).
             $avatar = '<img src="' . csEscape($comment["avatar"]) . '" alt="">';
+        } elseif ($comment["fromBarangay"]) {
+            $avatar = '<i class="bi bi-megaphone-fill" aria-hidden="true"></i>';
         } else {
             $avatar = csEscape(strtoupper(mb_substr($comment["name"], 0, 1)));
         }
 
-        $isTop = array_key_exists("replies", $comment);
+        $isTop = empty($comment["parentID"]);
         $classes .= $isTop ? "" : " is-reply";
 
         $html = '<li class="' . $classes . '" data-comment-id="' . $comment["id"] . '"'
@@ -263,12 +411,16 @@ if (!function_exists("annLoadComments")) {
         if ($comment["isNew"]) {
             $html .= '<span class="ann-comment-tag is-new">New</span>';
         }
-        if (!empty($comment["replyToName"])) {
-            $html .= '<span class="ann-reply-to"><i class="bi bi-caret-right-fill" aria-hidden="true"></i>' . csEscape($comment["replyToName"]) . '</span>';
-        } elseif (!empty($comment["parentMissing"])) {
-            $html .= '<span class="ann-reply-to is-missing"><i class="bi bi-reply" aria-hidden="true"></i>Reply to a deleted comment</span>';
+        if (!empty($comment["parentRemoved"])) {
+            $html .= '<span class="ann-reply-to is-missing"><i class="bi bi-reply" aria-hidden="true"></i>Replying to a comment that was removed</span>';
+        } elseif (!empty($comment["replyToName"])) {
+            $html .= '<span class="ann-reply-to"><i class="bi bi-caret-right-fill" aria-hidden="true"></i>Replying to ' . csEscape($comment["replyToName"]) . '</span>';
         }
-        $html .= '<time datetime="' . csEscape($comment["at"]) . '" title="' . csEscape(csDate($comment["at"], "F j, Y · g:i A")) . '">'
+        // data-time / data-now let js/announcements.js keep "2 minutes ago" up to date while the page is open.
+        $postedAt = csFromDb($comment["at"]);
+        $html .= '<time datetime="' . csEscape($postedAt ? $postedAt->format(DATE_ATOM) : $comment["at"]) . '"'
+            . ($postedAt ? ' data-time="' . $postedAt->getTimestamp() . '" data-now="' . time() . '"' : '')
+            . ' title="' . csEscape(csDate($comment["at"], "F j, Y · g:i A")) . '">'
             . csEscape(csTimeAgo($comment["at"])) . '</time>';
         $html .= '</div>';
         $html .= '<p>' . nl2br(csEscape($comment["message"])) . '</p>';
@@ -294,13 +446,12 @@ if (!function_exists("annLoadComments")) {
 
         $html .= '</div>';
 
-        if ($isTop) {
-            $html .= '<ul class="ann-replies" data-replies-for="' . $comment["id"] . '">';
-            foreach ($comment["replies"] as $reply) {
-                $html .= annCommentHtml($reply);
-            }
-            $html .= '</ul>';
+        // Replies to this comment (empty list when there are none, so new replies have a place).
+        $html .= '<ul class="ann-replies" data-replies-for="' . $comment["id"] . '">';
+        foreach ($comment["replies"] ?? [] as $reply) {
+            $html .= annCommentHtml($reply);
         }
+        $html .= '</ul>';
 
         $html .= '</li>';
 

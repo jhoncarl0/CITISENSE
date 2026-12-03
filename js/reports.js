@@ -289,14 +289,16 @@
         drawerTitle.textContent = "Report " + report.id;
 
         const photo = report.images.length
-            ? el("a", { href: report.images[0], target: "_blank", rel: "noopener", class: "rp-photo", title: "Open full-size photo" },
+            ? el("a", { href: report.images[0], target: "_blank", rel: "noopener", class: "rp-photo", title: "Open full-size photo",
+                "data-photo-view": "", "data-photo-group": "report-" + report.id, "data-photo-alt": "Report " + report.id },
                 el("img", { src: report.images[0], alt: "Photo from the resident" }),
                 el("span", { class: "rp-photo-hint" }, icon("bi-arrows-fullscreen"), "Open full size"))
             : el("div", { class: "rp-no-photo" }, icon("bi-image"), "No photo was attached.");
 
         const extraPhotos = report.images.length > 1
             ? el("p", { class: "cs-subtle rp-more-photos" },
-                report.images.slice(1).map((src, i) => el("a", { href: src, target: "_blank", rel: "noopener" }, "Photo " + (i + 2))))
+                report.images.slice(1).map((src, i) => el("a", { href: src, target: "_blank", rel: "noopener",
+                    "data-photo-view": "", "data-photo-group": "report-" + report.id, "data-photo-alt": "Report " + report.id }, "Photo " + (i + 2))))
             : null;
 
         let notice = null;

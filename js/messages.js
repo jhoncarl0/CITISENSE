@@ -225,6 +225,17 @@
             if (threads && freshThreads && freshThreads.innerHTML !== threads.innerHTML) {
                 threads.innerHTML = freshThreads.innerHTML;
             }
+
+            // The fresh page also has the menu numbers (the open conversation now counts as read).
+            const counts = doc.getElementById("csReportCounts");
+            if (counts && window.CitiSense && window.CitiSense.applyLiveCounts) {
+                try {
+                    const fresh = JSON.parse(counts.textContent || "null");
+                    if (fresh) window.CitiSense.applyLiveCounts(fresh);
+                } catch (error) {
+                    /* keep the numbers shown */
+                }
+            }
         } catch (error) {
             /* Offline for a moment: try again at the next check. */
         } finally {

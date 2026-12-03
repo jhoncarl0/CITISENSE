@@ -288,6 +288,12 @@
     margin-top: 10px;
 }
 
+/* From the third level down, replies stop moving further right (the
+   "Replying to <name>" line still says which comment they answer). */
+.ann-replies .ann-replies .ann-replies {
+    grid-column: 1 / -1;
+}
+
 .ann-comment.is-reply .ann-comment-avatar {
     width: 30px;
     height: 30px;

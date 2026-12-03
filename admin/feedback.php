@@ -79,7 +79,7 @@ include __DIR__ . "/partial/head.php";
             <ul class="fb-list">
                 <?php foreach ($shown as $item): ?>
                     <?php $isNew = $seenAt === "" || $item["at"] > $seenAt; ?>
-                    <li class="fb-item<?= $item["fixed"] ? "" : " is-not-fixed" ?>">
+                    <li class="fb-item<?= $item["fixed"] ? "" : " is-not-fixed" ?>" data-key="<?= csEscape($item["reportID"] . "|" . $item["userID"]) ?>">
                         <div class="fb-head">
                             <h2><?= csEscape($item["title"] !== "" ? $item["title"] : $item["category"]) ?></h2>
                             <?php if ($isNew): ?><span class="fb-new"><?= $item["changed"] ? "Updated" : "New" ?></span><?php endif; ?>
@@ -136,5 +136,61 @@ include __DIR__ . "/partial/head.php";
 
 <?php include __DIR__ . "/partial/scripts.php"; ?>
 <?php include __DIR__ . "/partial/report_drawer_scripts.php"; ?>
+<script>
+/* New feedback while this page is open: when the live check (js/report-live.js)
+   finds new feedback and the page is in front of the administrator, the list
+   and the summary are loaded again from this same page, without reloading.
+   Loading it counts the feedback as seen, like opening the page does, so the
+   menu badge goes back to 0. Items marked New / Updated keep their tag. */
+(function () {
+    "use strict";
+
+    let busy = false;
+
+    async function refresh() {
+        if (busy || document.hidden) return;
+        busy = true;
+        try {
+            const response = await fetch(window.location.href, { headers: { Accept: "text/html" }, cache: "no-store" });
+            if (!response.ok || response.redirected) return;
+            const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+
+            // Tags already shown stay until the page is opened again.
+            const tags = {};
+            document.querySelectorAll(".fb-item[data-key]").forEach((item) => {
+                const tag = item.querySelector(".fb-new");
+                if (tag) tags[item.dataset.key] = tag.outerHTML;
+            });
+
+            [".fb-stats", ".fb-card"].forEach((selector) => {
+                const now = document.querySelector(selector);
+                const fresh = doc.querySelector(selector);
+                if (now && fresh) now.innerHTML = fresh.innerHTML;
+            });
+
+            document.querySelectorAll(".fb-item[data-key]").forEach((item) => {
+                const head = item.querySelector(".fb-head");
+                if (tags[item.dataset.key] && head && !head.querySelector(".fb-new")) {
+                    head.querySelector("h2").insertAdjacentHTML("afterend", tags[item.dataset.key]);
+                }
+            });
+
+            const counts = doc.getElementById("csReportCounts");
+            if (counts && window.CitiSense && window.CitiSense.applyLiveCounts) {
+                window.CitiSense.applyLiveCounts(JSON.parse(counts.textContent || "{}") || {});
+            }
+        } catch (error) {
+            /* tried again at the next check */
+        } finally {
+            busy = false;
+        }
+    }
+
+    document.addEventListener("cs:live-data", (event) => {
+        const counts = (event.detail && event.detail.counts) || {};
+        if ((Number(counts.feedback) || 0) > 0) refresh();
+    });
+})();
+</script>
 </body>
 </html>

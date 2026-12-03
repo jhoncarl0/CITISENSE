@@ -514,3 +514,82 @@ No database table or column was changed.
   messages, Profile panel), a resident's name or picture opens `users.php?user=<userID>`: the right list
   (Residents or Banned Users), the right page, with the row highlighted. Found by user ID, never by name. The
   conversation list on Messages still opens the conversation.
+
+## Announcement comment counter (2 Dec 2026)
+
+* The badge beside **Announcements** in the menu now counts **new resident comments** (before: the number of
+  announcements with new comments). It is the sum of the "N new" badges on the Announcements page; both come
+  from `annUnreadCommentCounts()` (`admin/partial/announcement_comments.php`), calculated from the database.
+  "New" is unchanged: a visible resident comment posted after the barangay last viewed that announcement's
+  comments (`message_reads`, threadType 'announcement') and after the barangay's own latest comment there.
+  Hidden comments are not counted.
+* **Viewed = really shown.** Comments count as viewed only when the comment list is open, the browser tab is
+  visible and the list is on screen. The page then sends the newest comment it displayed (`read` with
+  `upTo`), and only comments up to that one are marked; a comment that arrived a moment later stays new.
+  The mark only moves forward, so viewed comments are never counted again. Opening the Announcements page
+  without opening the comments marks nothing. Posting a comment or reply marks only what was on the page
+  (`seenUpTo`).
+* **Live, without reloading:** `js/report-live.js` (already used for the report counts) asks
+  `admin/report_counts.php` every 20 seconds on the Announcements page and every minute on other pages; the
+  answer now also has the new-comment numbers. The menu badge updates on every page; on the Announcements
+  page each "N new" badge updates, and an open comment list adds comments posted meanwhile (`since` action,
+  no duplicates) and marks them viewed when they are on screen. Opening a list loads anything that arrived
+  after the page was opened, at once. No new table, endpoint or polling loop was added.
+
+## Downloads, pop-ups and photos (2 Dec 2026)
+
+### Downloaded summary uses the same numbers as the pages
+* **Download Summary** stays on the Reports page only, with the same dialog and periods as before.
+* `admin/export_reports.php` now counts like the Dashboard and Analytics (`partial/report_counts.php`):
+  confirmed duplicates are counted with their main report, and statuses are current (the automatic Overdue
+  check runs first). The report list in the file has exactly the reports in the total.
+* Blocked Drainage stays left out of the whole downloaded summary (totals, statuses, types and the report
+  list), as decided on 23 Nov.
+* The PDF / Word / CSV layouts are unchanged.
+
+### Pop-up windows
+* Every dialog is a centred box sized to its content (520 px wide, small ones 420 px, Issue Map list 640 px),
+  16 px from the screen edges on phones (no more full-width bottom sheet). The header and buttons stay
+  visible; long content scrolls inside the dialog. This also fixes dialogs that had stretched to the full
+  window width (an overflow rule from 25 Nov overrode their size).
+* Escape now closes only the top window (before, it also closed the report details behind a dialog).
+
+### Report photos open in an overlay
+* Report photos (details panel: main photo and "Photo 2, 3…"; Possible Duplicates) open in an overlay on the
+  same page (`CitiSense.viewPhoto`, links with `data-photo-view`): proportions kept, always inside the screen,
+  Close button / click outside / Escape to close, arrows for several photos. Same image address as before;
+  Ctrl/Cmd-click still opens a new tab. The Announcements picture viewer is unchanged.
+
+## Counters, full map and announcement comments (3 Dec 2026)
+
+### Menu badges update by themselves
+* `admin/report_counts.php` (already asked by `js/report-live.js`) now also returns the Messages,
+  Resident Feedback and Possible Duplicates numbers, with the same functions the menu uses, so every menu
+  badge updates without reloading. Messages: opening a conversation (and the page's 15-second refresh)
+  updates the badge. Feedback: viewing the page clears it. Reports and Possible Duplicates change only when
+  the administrator acts on a report, not by viewing the page. Announcements: unchanged (2 Dec).
+
+### Dashboard "Open Full Map"
+* Opens the same dashboard map full screen over the page (no new page or tab), with a Close button and
+  Escape. Zoom and the heat layer keep working; the map is resized on open and close.
+
+### Announcement comments
+* Times ("Just now", "5 minutes ago", …) update every 30 seconds while the page is open, from the comment's
+  real posting time and the server clock.
+* Replies are shown under the exact comment they answer, any number of levels (indentation stops growing
+  after the third level), each with "Replying to <name>".
+* Deleting a comment deletes only that comment. Its replies stay, move up to the nearest comment that still
+  exists (or become top-level), and show "Replying to a comment that was removed". The same happens when a
+  resident deletes a comment in the app. The deleted comment's row in `message_replies` is kept for this.
+  No database changes.
+* The administrator's own profile picture is shown beside their comments (megaphone icon only when there
+  is no picture).
+* Comments deleted while the Announcements page is open (by a resident in the app, or in another tab) leave
+  the list at the next live check (every 20 seconds), without reloading; their replies stay and move as
+  above. The "N comments" text updates too. (`report_counts.php` now also sends the number of comments per
+  announcement; the `since` action sends the IDs that still exist.)
+
+### Resident Feedback list updates by itself
+* When new or updated feedback arrives while the Feedback page is open (and in front of the administrator),
+  the list and the summary numbers are loaded again without reloading. This counts as seeing it, like
+  opening the page, so the menu badge goes back to 0. Items already tagged New / Updated keep their tag.

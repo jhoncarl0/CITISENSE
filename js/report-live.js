@@ -6,7 +6,8 @@
    automatic Overdue check on the server. Then it updates, without a reload:
      [data-live-count="key"]   the number (keys: total, new, pending,
                                in-progress, overdue, resolved, rejected,
-                               duplicates)
+                               duplicates; menu badges also comments,
+                               messages, feedback, possibleDuplicates)
      [data-live-show="key"]    shown only when that count is above 0
      [data-live-hide="key"]    hidden when that count is above 0
      [data-live-plural="key"]  data-one / data-many text
@@ -15,12 +16,21 @@
    status (e.g. became Overdue), unless the administrator is busy with a
    report (details panel or a dialog open, or typing): then a notice with a
    Refresh button is shown instead.
+
+   The same request returns the new announcement comments: the menu badge
+   uses counts.comments, and every result is also sent to the page as the
+   event "cs:live-data" (js/announcements.js updates its "N new" badges and
+   open comment lists from it). Pages can push a fresher number with
+   CitiSense.applyLiveCounts({ comments: 2 }) and ask for a check now with
+   CitiSense.checkLive(). On the Announcements page the check runs every
+   20 seconds, elsewhere every minute.
    ========================================================================== */
 
 (function () {
     "use strict";
 
-    const INTERVAL = 60000;
+    const onAnnouncements = /\/announcements\.php$/.test(window.location.pathname);
+    const INTERVAL = onAnnouncements ? 20000 : 60000;
     const source = document.getElementById("csReportCounts");
     let known = null;
     try {
@@ -107,6 +117,7 @@
             const before = known;
             known = data.counts;
             apply(known);
+            document.dispatchEvent(new CustomEvent("cs:live-data", { detail: data }));
 
             if (onReportsPage && changed(before, known)) {
                 if (isBusy()) showRefreshNotice();
@@ -123,6 +134,17 @@
         clearInterval(timer);
         timer = setInterval(check, INTERVAL);
     }
+
+    /* A page knows a fresher number (e.g. comments just viewed): show it at once. */
+    window.CitiSense = window.CitiSense || {};
+    window.CitiSense.applyLiveCounts = function (partial) {
+        known = Object.assign({}, known, partial || {});
+        apply(known);
+    };
+    window.CitiSense.checkLive = function () {
+        check();
+        start();
+    };
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {

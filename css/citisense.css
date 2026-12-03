@@ -1598,10 +1598,6 @@ video {
     min-width: 0;
 }
 
-.cs-modal-dialog {
-    max-width: 100%;
-}
-
 @media (max-width: 640px) {
     /* Long button labels wrap instead of pushing out of the card. */
     .cs-btn {
@@ -1795,16 +1791,6 @@ video {
 
     .cs-stat-value {
         font-size: 26px;
-    }
-
-    .cs-modal {
-        align-items: flex-end;
-        padding: 0;
-    }
-
-    .cs-modal-dialog {
-        max-height: 92vh;
-        border-radius: var(--cs-radius-lg) var(--cs-radius-lg) 0 0;
     }
 
     .cs-modal-footer .cs-btn {
@@ -2027,4 +2013,178 @@ a.cs-avatar.cs-resident-link:hover {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
+}
+
+/* Pop-up windows (Dec 2026) -------------------------------------------------
+ * Every dialog is a centred box sized to its content, on every screen:
+ *   default 520 px wide, small (.cs-modal-sm) 420 px, always 16 px away from
+ *   the screen edges. The header and the buttons stay visible; when the
+ *   content is long, only the middle part (.cs-modal-body) scrolls.
+ * The picture viewers (.ann-lightbox, .cs-photo-viewer) have their own layout.
+ */
+.cs-modal {
+    padding: 16px;
+}
+
+.cs-modal-dialog {
+    width: min(520px, 100%);
+    max-width: 100%;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.cs-modal-sm .cs-modal-dialog {
+    width: min(420px, 100%);
+}
+
+/* Dialogs whose parts sit inside a <form>. */
+.cs-modal-dialog > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.cs-modal-header,
+.cs-modal-footer {
+    flex: 0 0 auto;
+}
+
+.cs-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* A dialog without a header starts its body with the usual top space. */
+.cs-modal-footer {
+    padding-top: 16px;
+    border-top: 1px solid var(--cs-border);
+}
+
+@media (max-width: 640px) {
+    .cs-modal-header {
+        padding: 18px 18px 0;
+    }
+
+    .cs-modal-header h2 {
+        font-size: 20px;
+    }
+
+    .cs-modal-body {
+        padding: 16px 18px;
+    }
+
+    .cs-modal-footer {
+        padding: 12px 18px 18px;
+    }
+}
+
+/* Photo overlay (CitiSense.viewPhoto, links with data-photo-view) ------------
+ * The photo keeps its own proportions (never stretched), always fits inside
+ * the screen, and closes with the Close button, a click outside the photo or
+ * Escape. Arrow keys / side buttons step through several photos.
+ */
+.cs-photo-viewer {
+    padding: 56px 16px 16px;
+    background: rgba(8, 15, 35, 0.86);
+    cursor: zoom-out;
+}
+
+.cs-photo-figure {
+    margin: 0;
+    max-width: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.cs-photo-image {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: min(100%, 1400px);
+    max-height: calc(100vh - 120px);
+    max-height: calc(100dvh - 120px);
+    object-fit: contain;
+    border-radius: var(--cs-radius-sm);
+    background: #fff;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    cursor: default;
+    animation: cs-pop 0.16s ease-out;
+}
+
+.cs-photo-viewer.is-loading .cs-photo-image,
+.cs-photo-viewer.is-broken .cs-photo-image {
+    visibility: hidden;
+    height: 0;
+}
+
+.cs-photo-status:empty,
+.cs-photo-caption:empty {
+    display: none;
+}
+
+.cs-photo-status,
+.cs-photo-caption {
+    margin: 0;
+    color: #fff;
+    font-size: 15px;
+    text-align: center;
+}
+
+.cs-photo-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--cs-radius-pill);
+    background: rgba(255, 255, 255, 0.95);
+    color: var(--cs-navy);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cs-photo-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--cs-navy);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.cs-photo-nav.is-prev { left: 12px; }
+.cs-photo-nav.is-next { right: 12px; }
+
+.cs-photo-close:focus-visible,
+.cs-photo-nav:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
+
+@media (max-width: 640px) {
+    .cs-photo-nav {
+        top: auto;
+        bottom: 14px;
+        transform: none;
+    }
 }

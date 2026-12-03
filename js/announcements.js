@@ -302,16 +302,160 @@
         if (empty) empty.hidden = panel.querySelectorAll(".ann-comment").length > 0;
     }
 
-    function markRead(panel) {
+    /* ---------------------------------------------------------------------
+       New comments: "N new" badge on each announcement and the menu badge.
+       The numbers always come from the server (annUnreadCommentCounts()).
+       Comments count as viewed only when they are really shown: the comments
+       are open, the browser tab is visible and the list is on screen. Then
+       the page tells the server the newest comment it showed ("upTo"), so a
+       comment that arrives a moment later stays new.
+       --------------------------------------------------------------------- */
+
+    /** Newest comment ID shown in a comment list (0 when empty). */
+    function newestShown(panel) {
+        let newest = 0;
+        panel.querySelectorAll("[data-comment-id]").forEach((item) => {
+            newest = Math.max(newest, Number(item.dataset.commentId) || 0);
+        });
+        return newest;
+    }
+
+    /** Show "N new" on an announcement's comments button (nothing at 0). */
+    function setNewBadge(toggle, count) {
+        if (!toggle) return;
+        toggle.classList.toggle("has-unread", count > 0);
+        let badge = toggle.querySelector("[data-comments-new]");
+        if (count > 0) {
+            if (!badge) {
+                badge = document.createElement("span");
+                badge.className = "cs-badge cs-badge-overdue no-dot";
+                badge.setAttribute("data-comments-new", "");
+                const chevron = toggle.querySelector(".ann-comments-chevron");
+                toggle.insertBefore(badge, chevron);
+            }
+            badge.textContent = count + " new";
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+
+    /** The comments are really in front of the administrator. */
+    function isShown(panel) {
+        if (panel.hidden || document.hidden) return false;
+        const box = panel.getBoundingClientRect();
+        return box.bottom > 0 && box.top < window.innerHeight && box.height > 0;
+    }
+
+    /** After a "read" or "since" answer: page badge and menu badge from the server's numbers. */
+    function applyNumbers(panel, data) {
+        if (typeof data.unread === "number") setNewBadge(toggleFor(panel), data.unread);
+        if (typeof data.totalUnread === "number" && CS.applyLiveCounts) {
+            CS.applyLiveCounts({ comments: data.totalUnread });
+        }
+    }
+
+    const reading = new WeakSet();
+    async function markRead(panel) {
         const toggle = toggleFor(panel);
-        if (!toggle || !toggle.classList.contains("has-unread")) return;
-        toggle.classList.remove("has-unread");
-        const badge = toggle.querySelector("[data-comments-new]");
-        if (badge) badge.remove();
-        postJSON({ action: "read", announceID: Number(panel.dataset.announceId) }).catch(() => {
-            /* Not important enough to bother the user: it is retried next time. */
+        if (!toggle || !toggle.classList.contains("has-unread") || !isShown(panel) || reading.has(panel)) return;
+        const upTo = newestShown(panel);
+        if (!upTo) return;
+        reading.add(panel);
+        try {
+            const data = await postJSON({ action: "read", announceID: Number(panel.dataset.announceId), upTo });
+            applyNumbers(panel, data);
+        } catch (error) {
+            /* Not important enough to bother the user: it is tried again on the next update. */
+        } finally {
+            reading.delete(panel);
+        }
+    }
+
+    /** Add comments that are newer than the ones on the page (no reload, no duplicates). */
+    const fetching = new WeakSet();
+    async function addNewComments(panel) {
+        if (fetching.has(panel)) return;
+        fetching.add(panel);
+        try {
+            const data = await postJSON({ action: "since", announceID: Number(panel.dataset.announceId), after: newestShown(panel) });
+            const list = panel.querySelector("[data-comment-list]");
+            const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+            (data.items || []).forEach((entry) => {
+                if (panel.querySelector('[data-comment-id="' + entry.id + '"]')) return; // already shown
+                const item = fromHTML(entry.html);
+                if (!item) return;
+                // Under the comment it answers (any level); top-level comments go in the main list.
+                const replies = entry.parentID
+                    ? panel.querySelector('[data-replies-for="' + entry.parentID + '"]')
+                    : null;
+                (replies || list).appendChild(item);
+            });
+            removeDeleted(panel, data);
+            refresh(panel, data);
+            applyNumbers(panel, data);
+            if (atBottom) list.scrollTop = list.scrollHeight;
+            markRead(panel);
+        } catch (error) {
+            /* tried again on the next update */
+        } finally {
+            fetching.delete(panel);
+        }
+    }
+
+    /**
+     * Comments deleted meanwhile (by a resident in the app, or in another
+     * tab) leave the list; their replies stay and move to the place the
+     * server gives ("Replying to a comment that was removed").
+     */
+    function removeDeleted(panel, data) {
+        if (!Array.isArray(data.ids)) return;
+        const exists = new Set(data.ids.map(Number));
+        const toMove = (data.placed || []).filter((entry) => {
+            const item = panel.querySelector('[data-comment-id="' + entry.id + '"]');
+            if (!item || !item.parentElement) return false;
+            const wanted = entry.parentID ? String(entry.parentID) : "";
+            return (item.parentElement.dataset.repliesFor || "") !== wanted
+                || !item.querySelector(":scope > .ann-comment-body .ann-reply-to.is-missing");
+        });
+        moveReplies(panel, toMove);
+        panel.querySelectorAll("[data-comment-id]").forEach((item) => {
+            if (!exists.has(Number(item.dataset.commentId))) item.remove();
         });
     }
+
+    /* Every update from js/report-live.js (every 20 seconds on this page). */
+    document.addEventListener("cs:live-data", (event) => {
+        const info = (event.detail && event.detail.comments) || {};
+        const unread = info.unread || {};
+        const latest = info.latest || {};
+        const counts = info.count || null;
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => {
+            const id = panel.dataset.announceId;
+            // A different number of comments than on the page: one was added or deleted.
+            const countChanged = counts !== null
+                && (Number(counts[id]) || 0) !== panel.querySelectorAll("[data-comment-id]").length;
+            if ((!panel.hidden && (Number(latest[id]) || 0) > newestShown(panel)) || countChanged) {
+                addNewComments(panel); // also updates the badges and marks shown comments as viewed
+            } else {
+                setNewBadge(toggleFor(panel), Number(unread[id]) || 0);
+                markRead(panel);
+            }
+        });
+    });
+
+    /* Open comments that scroll into view, or a tab that comes back, count as viewed then. */
+    if ("IntersectionObserver" in window) {
+        const watcher = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) markRead(entry.target);
+            });
+        });
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => watcher.observe(panel));
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        document.querySelectorAll(".ann-comments[data-announce-id]").forEach((panel) => markRead(panel));
+    });
 
     function setOpen(panel, open, focus) {
         const toggle = toggleFor(panel);
@@ -319,6 +463,7 @@
         if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
         if (!open) return;
         markRead(panel);
+        addNewComments(panel); // comments that arrived after the page loaded, shown (and counted as viewed) at once
         const list = panel.querySelector("[data-comment-list]");
         if (list && list.scrollHeight > list.clientHeight) list.scrollTop = list.scrollHeight;
         if (focus) panel.querySelector("textarea").focus({ preventScroll: true });
@@ -361,7 +506,7 @@
             button.textContent = "Posting…";
 
             try {
-                const data = await postJSON({ action: "add", announceID: Number(panel.dataset.announceId), message });
+                const data = await postJSON({ action: "add", announceID: Number(panel.dataset.announceId), message, seenUpTo: newestShown(panel) });
                 const list = panel.querySelector("[data-comment-list]");
                 const item = fromHTML(data.html);
                 if (item) {
@@ -371,6 +516,7 @@
                 textarea.value = "";
                 refresh(panel, data);
                 CS.toast(data.message, "success");
+                addNewComments(panel); // anything residents posted meanwhile
             } catch (error) {
                 CS.toast(error.message, "error");
             } finally {
@@ -380,12 +526,13 @@
         });
     });
 
-    // Reply to a specific comment (like Facebook): a small form under the top-level comment
-    function replyForm(rootItem) {
-        let form = rootItem.querySelector(":scope > .ann-reply-form");
+    // Reply to a specific comment (like Facebook): a small form under that comment;
+    // the reply is shown under it, at any level.
+    function replyForm(commentItem) {
+        let form = commentItem.querySelector(":scope > .ann-reply-form");
         if (form) return form;
 
-        const id = "replyInput" + rootItem.dataset.rootId;
+        const id = "replyInput" + commentItem.dataset.commentId;
         form = document.createElement("form");
         form.className = "ann-reply-form";
         form.innerHTML =
@@ -397,11 +544,13 @@
             '<textarea id="' + id + '" class="cs-textarea" rows="1" maxlength="2000" placeholder="Write a reply… (Ctrl + Enter to post)" required></textarea>' +
             '<button type="submit" class="cs-btn cs-btn-primary cs-btn-sm"><i class="bi bi-send" aria-hidden="true"></i> Reply</button>' +
             "</div>";
-        rootItem.appendChild(form);
+        // Right below the comment's text, above the replies it already has.
+        const replies = commentItem.querySelector(":scope > .ann-replies");
+        commentItem.insertBefore(form, replies);
 
         const textarea = form.querySelector("textarea");
         const button = form.querySelector('button[type="submit"]');
-        const panel = rootItem.closest(".ann-comments");
+        const panel = commentItem.closest(".ann-comments");
 
         textarea.addEventListener("keydown", (event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -428,10 +577,11 @@
                 const data = await postJSON({
                     action: "add",
                     announceID: Number(panel.dataset.announceId),
-                    parentID: Number(form.dataset.parentId),
-                    message
+                    parentID: Number(commentItem.dataset.commentId),
+                    message,
+                    seenUpTo: newestShown(panel)
                 });
-                const list = rootItem.querySelector(":scope > .ann-replies");
+                const list = commentItem.querySelector(":scope > .ann-replies");
                 const item = fromHTML(data.html);
                 if (item && list) {
                     list.appendChild(item);
@@ -440,6 +590,7 @@
                 form.remove();
                 refresh(panel, data);
                 CS.toast(data.message, "success");
+                addNewComments(panel); // anything residents posted meanwhile
             } catch (error) {
                 CS.toast(error.message, "error");
                 button.disabled = false;
@@ -455,17 +606,45 @@
         const reply = event.target.closest("[data-comment-reply]");
         if (!reply) return;
 
-        const panel = reply.closest(".ann-comments");
-        const rootItem = panel.querySelector('[data-root-id="' + reply.dataset.root + '"]');
-        if (!rootItem) return;
+        const commentItem = reply.closest(".ann-comment");
+        if (!commentItem) return;
 
-        const form = replyForm(rootItem);
-        form.dataset.parentId = reply.dataset.commentReply;
+        const form = replyForm(commentItem);
         form.querySelector("[data-reply-name]").textContent = reply.dataset.name;
         const textarea = form.querySelector("textarea");
         textarea.focus();
         form.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
+
+    /**
+     * After a comment was deleted: its replies stay. Move each one (with the
+     * replies below it) to its new place from the server and show its new
+     * heading ("Replying to a comment that was removed").
+     */
+    function moveReplies(panel, moved) {
+        const list = panel.querySelector("[data-comment-list]");
+        (moved || []).forEach((entry) => {
+            const item = panel.querySelector('[data-comment-id="' + entry.id + '"]');
+            const updated = fromHTML(entry.html || "");
+            if (!item || !updated) return;
+
+            const target = (entry.parentID && panel.querySelector('[data-replies-for="' + entry.parentID + '"]')) || list;
+            // Keep the order of the conversation (older comments have lower IDs).
+            const after = [...target.children].find((child) =>
+                child.matches(".ann-comment") && Number(child.dataset.commentId) > entry.id);
+            target.insertBefore(item, after || null);
+
+            const oldBody = item.querySelector(":scope > .ann-comment-body");
+            const newBody = updated.querySelector(":scope > .ann-comment-body");
+            if (oldBody && newBody) oldBody.replaceWith(newBody);
+            item.className = updated.className;
+            ["data-parent-id", "data-root-id"].forEach((name) => {
+                if (updated.hasAttribute(name)) item.setAttribute(name, updated.getAttribute(name));
+                else item.removeAttribute(name);
+            });
+            updateTimes(item);
+        });
+    }
 
     // Hide / show a resident's comment, delete the barangay's own comment
     document.addEventListener("click", async (event) => {
@@ -493,23 +672,12 @@
             });
             body = { action: "hide", commentID: Number(hide.dataset.commentHide), hidden: hiding };
         } else {
-            // Replies below this comment (direct and further down) are removed too.
-            let replyCount = 0;
-            const queue = [item.dataset.commentId];
-            const seen = new Set(queue);
-            while (queue.length) {
-                const parent = queue.shift();
-                panel.querySelectorAll('[data-parent-id="' + parent + '"]').forEach((child) => {
-                    if (seen.has(child.dataset.commentId)) return;
-                    seen.add(child.dataset.commentId);
-                    queue.push(child.dataset.commentId);
-                    replyCount++;
-                });
-            }
+            // Only this comment is removed; replies to it stay.
+            const hasReplies = !!item.querySelector(":scope > .ann-replies > .ann-comment");
             ok = await CS.confirm({
                 title: "Delete your comment?",
-                message: replyCount > 0
-                    ? "This comment and its " + replyCount + (replyCount === 1 ? " reply" : " replies") + " will be removed for everyone. This cannot be undone."
+                message: hasReplies
+                    ? "This comment will be removed for everyone. The replies to it will stay. This cannot be undone."
                     : "This comment will be removed for everyone. This cannot be undone.",
                 confirmText: "Yes, Delete",
                 danger: true,
@@ -523,6 +691,7 @@
         try {
             const data = await postJSON(body);
             if (remove) {
+                moveReplies(panel, data.moved);
                 (data.removed || []).forEach((id) => {
                     const gone = panel.querySelector('[data-comment-id="' + id + '"]');
                     if (gone) gone.remove();
@@ -538,6 +707,46 @@
             button.disabled = false;
             CS.toast(error.message, "error");
         }
+    });
+
+    /* ---------------------------------------------------------------------
+       "Just now", "2 minutes ago", … kept up to date while the page is open.
+       Each <time> has data-time (when it was posted) and data-now (the
+       server's clock when the HTML was made), so a wrong computer clock does
+       not matter. Same wording as csTimeAgo() in partial/helpers.php; after
+       30 days the date the server wrote stays.
+       --------------------------------------------------------------------- */
+    function timeAgo(seconds) {
+        if (seconds < 60) return "Just now";
+        if (seconds < 3600) {
+            const m = Math.floor(seconds / 60);
+            return m + (m === 1 ? " minute ago" : " minutes ago");
+        }
+        if (seconds < 86400) {
+            const h = Math.floor(seconds / 3600);
+            return h + (h === 1 ? " hour ago" : " hours ago");
+        }
+        const d = Math.floor(seconds / 86400);
+        return d + (d === 1 ? " day ago" : " days ago");
+    }
+
+    function updateTimes(root) {
+        (root || document).querySelectorAll(".ann-comment time[data-time]").forEach((time) => {
+            if (!time.dataset.offset) {
+                // Server clock minus this computer's clock, measured once.
+                time.dataset.offset = String(Number(time.dataset.now) * 1000 - Date.now());
+            }
+            let seconds = Math.floor((Date.now() + Number(time.dataset.offset)) / 1000) - Number(time.dataset.time);
+            if (seconds < 0 && seconds > -300) seconds = 0; // a few minutes ahead still counts as "just now"
+            if (seconds < 0 || seconds >= 86400 * 30) return;
+            const text = timeAgo(seconds);
+            if (time.textContent !== text) time.textContent = text;
+        });
+    }
+    updateTimes();
+    setInterval(() => updateTimes(), 30000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateTimes();
     });
 
     // Links like announcements.php#comments-34 open those comments straight away.

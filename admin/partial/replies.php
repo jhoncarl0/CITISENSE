@@ -8,7 +8,9 @@
  *                           'resident_message'     resident_messages.messageID
  *                           'announcement_comment' announcement_comments.commentID
  * Rows are removed together with their reply; a reply whose parent was deleted
- * keeps its row, so the page can say "Original message was deleted".
+ * keeps its row, so the page can say "Original message was deleted". A
+ * deleted announcement comment keeps its own row too, so its replies can be
+ * placed under the nearest comment that still exists.
  */
 
 if (!function_exists("csReplyParents")) {
