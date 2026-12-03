@@ -48,9 +48,7 @@ $limit = 8;
 $focusUser = mb_substr(trim((string) ($_GET["user"] ?? "")), 0, 50);
 
 /* Active ban of a resident (same rule everywhere: liftedAt IS NULL). */
-$bannedSQL = $bansReady
-    ? "EXISTS (SELECT 1 FROM user_bans b WHERE b.userID = u.userID AND b.liftedAt IS NULL)"
-    : "0";
+$bannedSQL = csBannedSQL($bansReady);
 $viewSQL = [
     "residents" => "NOT " . $bannedSQL,
     "banned" => $bannedSQL,
@@ -110,17 +108,7 @@ if ($focusUser !== "") {
 |--------------------------------------------------------------------------
 */
 
-$stmt = $conn->prepare(
-    "SELECT
-        SUM(CASE WHEN " . $viewSQL["residents"] . " THEN 1 ELSE 0 END) AS residents,
-        SUM(CASE WHEN " . $viewSQL["banned"] . " THEN 1 ELSE 0 END) AS banned
-     FROM users u
-     WHERE u.barangayID = ? AND u.role = 'resident'"
-);
-$stmt->bind_param("s", $barangayID);
-$stmt->execute();
-$listCounts = $stmt->get_result()->fetch_assoc() ?: [];
-$stmt->close();
+$listCounts = csResidentCounts($conn, $barangayID, $bansReady); // also refreshed by js/report-live.js
 $residentCount = (int) ($listCounts["residents"] ?? 0);
 $bannedCount = (int) ($listCounts["banned"] ?? 0);
 
@@ -189,8 +177,8 @@ include __DIR__ . "/partial/head.php";
         <div class="users-total">
             <span class="cs-icon-circle"><i class="bi bi-people" aria-hidden="true"></i></span>
             <span>
-                <strong><?= number_format($residentCount) ?></strong>
-                active <?= $residentCount === 1 ? "resident" : "residents" ?>
+                <strong data-live-count="residents"><?= number_format($residentCount) ?></strong>
+                active <span data-live-plural="residents" data-one="resident" data-many="residents"><?= $residentCount === 1 ? "resident" : "residents" ?></span>
             </span>
         </div>
     </header>
@@ -211,12 +199,12 @@ include __DIR__ . "/partial/head.php";
             <a href="<?= csEscape(csUrl("users.php", ["search" => $search])) ?>"
                class="users-tab<?= $view === "residents" ? " is-active" : "" ?>"<?= $view === "residents" ? ' aria-current="page"' : "" ?>>
                 <i class="bi bi-people" aria-hidden="true"></i> Residents
-                <span class="users-tab-count"><?= number_format($residentCount) ?></span>
+                <span class="users-tab-count" data-live-count="residents"><?= number_format($residentCount) ?></span>
             </a>
             <a href="<?= csEscape(csUrl("users.php", ["view" => "banned", "search" => $search])) ?>"
                class="users-tab is-banned<?= $view === "banned" ? " is-active" : "" ?>"<?= $view === "banned" ? ' aria-current="page"' : "" ?>>
                 <i class="bi bi-slash-circle" aria-hidden="true"></i> Banned Users
-                <span class="users-tab-count"><?= number_format($bannedCount) ?></span>
+                <span class="users-tab-count" data-live-count="banned"><?= number_format($bannedCount) ?></span>
             </a>
         </nav>
 

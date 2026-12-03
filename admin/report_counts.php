@@ -15,7 +15,8 @@
  *
  * And the other menu badges: counts.messages (residents with unread
  * messages), counts.feedback (new feedback) and counts.possibleDuplicates
- * (groups to review). The Reports and Possible Duplicates numbers change
+ * (groups to review), plus counts.residents / counts.banned (Residents
+ * page). The Reports and Possible Duplicates numbers change
  * only when the administrator acts on a report, not by viewing the page.
  */
 session_start();
@@ -53,6 +54,13 @@ try {
     require_once __DIR__ . "/partial/feedback.php";
     $counts["messages"] = csUnreadResidentCount($conn, $barangayID);
     $counts["feedback"] = csUnreadFeedbackCount($conn, $barangayID);
+    // Residents page: "N active residents" and the Residents / Banned Users tabs.
+    require_once __DIR__ . "/partial/bans.php";
+    try {
+        $counts += csResidentCounts($conn, $barangayID);
+    } catch (Throwable $residentError) {
+        error_log("CitiSense resident counts failed: " . $residentError->getMessage());
+    }
     try {
         $counts["possibleDuplicates"] = count(csGroupDuplicatePairs(csFindDuplicatePairs($conn, $barangayID, false)));
     } catch (Throwable $duplicateError) {

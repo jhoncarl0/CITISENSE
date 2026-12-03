@@ -7,7 +7,8 @@
      [data-live-count="key"]   the number (keys: total, new, pending,
                                in-progress, overdue, resolved, rejected,
                                duplicates; menu badges also comments,
-                               messages, feedback, possibleDuplicates)
+                               messages, feedback, possibleDuplicates;
+                               Residents page: residents, banned)
      [data-live-show="key"]    shown only when that count is above 0
      [data-live-hide="key"]    hidden when that count is above 0
      [data-live-plural="key"]  data-one / data-many text

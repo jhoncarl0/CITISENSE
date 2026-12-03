@@ -98,6 +98,7 @@ include __DIR__ . "/partial/head.php";
                             type="button"
                             class="login-toggle-password"
                             id="togglePassword"
+                            data-toggle-password="password"
                             aria-controls="password"
                             aria-pressed="false"
                         >
@@ -112,26 +113,17 @@ include __DIR__ . "/partial/head.php";
                 </button>
             </form>
 
-            <p class="login-help">
+            <p class="login-help login-forgot">
                 <a href="forgot_password.php"><i class="bi bi-key" aria-hidden="true"></i> Forgot your password?</a>
             </p>
         </div>
     </section>
 </main>
 
+<script src="../js/password-toggle.js?v=<?= $csAssetVersion ?>"></script>
 <script>
 (function () {
     const password = document.getElementById("password");
-    const toggle = document.getElementById("togglePassword");
-
-    toggle.addEventListener("click", function () {
-        const show = password.type === "password";
-        password.type = show ? "text" : "password";
-        toggle.setAttribute("aria-pressed", show ? "true" : "false");
-        toggle.querySelector("i").className = "bi " + (show ? "bi-eye-slash" : "bi-eye");
-        toggle.querySelector("span").textContent = show ? "Hide" : "Show";
-        password.focus();
-    });
 
     // Clear the form when returning with the Back button after logging out.
     window.addEventListener("pageshow", function () {

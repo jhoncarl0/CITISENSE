@@ -136,6 +136,43 @@ if (!function_exists("csEnsureBanTriggers")) {
         }
     }
 
+    /** SQL condition "resident u has an active ban" ("0" while user_bans does not exist). */
+    function csBannedSQL(bool $bansReady = true): string
+    {
+        return $bansReady
+            ? "EXISTS (SELECT 1 FROM user_bans b WHERE b.userID = u.userID AND b.liftedAt IS NULL)"
+            : "0";
+    }
+
+    /**
+     * Number of active and banned residents of a barangay:
+     * ["residents" => n, "banned" => n]. Used by the Residents page and
+     * admin/report_counts.php (its counters refresh every 20 seconds).
+     */
+    function csResidentCounts(mysqli $conn, string $barangayID, bool $bansReady = true): array
+    {
+        $bannedSQL = csBannedSQL($bansReady);
+        try {
+            $stmt = $conn->prepare(
+                "SELECT
+                    SUM(CASE WHEN NOT " . $bannedSQL . " THEN 1 ELSE 0 END) AS residents,
+                    SUM(CASE WHEN " . $bannedSQL . " THEN 1 ELSE 0 END) AS banned
+                 FROM users u
+                 WHERE u.barangayID = ? AND u.role = 'resident'"
+            );
+            $stmt->bind_param("s", $barangayID);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc() ?: [];
+            $stmt->close();
+        } catch (Throwable $error) {
+            if ($bansReady) {
+                return csResidentCounts($conn, $barangayID, false); // user_bans not created yet
+            }
+            throw $error;
+        }
+        return ["residents" => (int) ($row["residents"] ?? 0), "banned" => (int) ($row["banned"] ?? 0)];
+    }
+
     /** Banned residents of a barangay: [userID => ban row]. */
     function csBannedUsers(mysqli $conn, string $barangayID): array
     {
