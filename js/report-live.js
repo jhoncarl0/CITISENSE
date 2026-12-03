@@ -68,6 +68,22 @@
         });
     }
 
+    /*
+     * New reports and possible duplicates only go UP automatically. They go
+     * down when the administrator acts on a report (the page then reloads
+     * with the new numbers), never by themselves (e.g. when the automatic
+     * Overdue check changes a Pending report).
+     */
+    function keepOnlyUp(before, next) {
+        const result = Object.assign({}, next);
+        ONLY_UP.forEach((key) => {
+            if (typeof before[key] === "number" && typeof result[key] === "number") {
+                result[key] = Math.max(before[key], result[key]);
+            }
+        });
+        return result;
+    }
+
     function changed(a, b) {
         return ["pending", "in-progress", "overdue", "resolved", "rejected", "total"].some((key) => a[key] !== b[key]);
     }
@@ -116,15 +132,7 @@
             if (!data || !data.success || !data.counts) return;
 
             const before = known;
-            known = data.counts;
-            // New reports and possible duplicates only go UP automatically. They go down when the
-            // administrator acts on a report (the page then reloads with the new numbers), never by
-            // themselves (e.g. when the automatic Overdue check changes a Pending report).
-            ONLY_UP.forEach((key) => {
-                if (typeof before[key] === "number" && typeof known[key] === "number") {
-                    known[key] = Math.max(before[key], known[key]);
-                }
-            });
+            known = keepOnlyUp(before, data.counts);
             apply(known);
             document.dispatchEvent(new CustomEvent("cs:live-data", { detail: data }));
 
@@ -147,7 +155,7 @@
     /* A page knows a fresher number (e.g. comments just viewed): show it at once. */
     window.CitiSense = window.CitiSense || {};
     window.CitiSense.applyLiveCounts = function (partial) {
-        known = Object.assign({}, known, partial || {});
+        known = keepOnlyUp(known, Object.assign({}, known, partial || {}));
         apply(known);
     };
     window.CitiSense.checkLive = function () {
