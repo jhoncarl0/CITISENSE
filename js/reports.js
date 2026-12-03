@@ -9,6 +9,9 @@
    are not on the page are loaded from report_details.php, so the
    administrator never leaves the current page, tab, filters or page number.
 
+   "Compare them side by side" (possible duplicates) opens a window with one
+   column per chosen report, over the details panel.
+
    Endpoints (all existing except reject_report.php):
      update_report_status.php    Accept (-> In Progress), Resolve (-> Resolved)
      update_report_timeline.php  Target completion date
@@ -241,6 +244,25 @@
         return buttons;
     }
 
+    /* Load a report's details (report_details.php) into `reports`. */
+    async function fetchReport(id) {
+        const response = await fetch("report_details.php?id=" + encodeURIComponent(id), {
+            headers: { Accept: "application/json" },
+            credentials: "same-origin"
+        });
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (error) {
+            throw new Error("The server sent an unexpected reply. Please try again.");
+        }
+        if (!response.ok || !data || !data.success) {
+            throw new Error((data && data.message) || "The report could not be loaded. Please try again.");
+        }
+        Object.assign(reports, data.reports || {});
+        return reports[id];
+    }
+
     /* Load a report that is not on this page, then show it. */
     async function loadAndShow(id, trigger) {
         loadingID = id;
@@ -252,20 +274,7 @@
         if (!drawer.classList.contains("is-open")) openDrawer(trigger);
 
         try {
-            const response = await fetch("report_details.php?id=" + encodeURIComponent(id), {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin"
-            });
-            let data = null;
-            try {
-                data = await response.json();
-            } catch (error) {
-                throw new Error("The server sent an unexpected reply. Please try again.");
-            }
-            if (!response.ok || !data || !data.success) {
-                throw new Error((data && data.message) || "The report could not be loaded. Please try again.");
-            }
-            Object.assign(reports, data.reports || {});
+            await fetchReport(id);
             if (loadingID !== id) return; // another report was chosen meanwhile
             loadingID = "";
             showDetails(id, trigger);
@@ -395,7 +404,7 @@
                         ? "Reports " + report.duplicateOthers.join(", ") + " may be about the same problem. "
                         : "It looks like the same problem as report " + report.duplicateOthers.join(", ") + ". ") +
                     "Nothing is linked until you review it. ",
-                    el("a", { href: "possible_duplicates.php?from=" + encodeURIComponent(report.id) + "#group-" + report.duplicateGroup }, "Compare them side by side")
+                    el("a", { href: "possible_duplicates.php?from=" + encodeURIComponent(report.id) + "#group-" + report.duplicateGroup, "data-compare": report.id }, "Compare them side by side")
                 ))
             : null;
 
@@ -772,6 +781,138 @@
     const activeTab = tabStrip && tabStrip.querySelector(".rp-tab.is-active");
     if (activeTab && tabStrip.scrollWidth > tabStrip.clientWidth) {
         tabStrip.scrollLeft = Math.max(0, activeTab.offsetLeft - tabStrip.clientWidth / 2 + activeTab.offsetWidth / 2);
+    }
+
+
+    /* ------------------------------------------- compare side by side */
+
+    /*
+     * "Compare them side by side" (details panel of a possible duplicate):
+     * a window over the page with one column per chosen report. The choices
+     * are the reports of the same group (all chosen at first) and, on the
+     * Possible Duplicates page, the reports of the other groups. The details
+     * come from the same data as the details panel (report_details.php).
+     * Closing the window shows the report's details again.
+     */
+    const compareModal = document.getElementById("compareModal");
+    const compareChoices = document.getElementById("compareChoices");
+    const compareColumns = document.getElementById("compareColumns");
+
+    function otherGroupReports(exclude) {
+        const source = document.getElementById("duplicateGroups");
+        if (!source) return [];
+        let groups = {};
+        try {
+            groups = JSON.parse(source.textContent || "{}") || {};
+        } catch (error) {
+            groups = {};
+        }
+        const ids = [];
+        Object.values(groups).forEach((group) => (group.ids || []).forEach((id) => {
+            if (!exclude.includes(id) && !ids.includes(id)) ids.push(id);
+        }));
+        return ids;
+    }
+
+    function compareFact(label, value) {
+        return el("div", { class: "rp-compare-fact" }, el("dt", { text: label }), el("dd", {}, value || "—"));
+    }
+
+    function compareColumn(report) {
+        const photo = report.images.length
+            ? el("a", { href: report.images[0], target: "_blank", rel: "noopener", class: "rp-photo rp-compare-photo", title: "Open full-size photo",
+                "data-photo-view": "", "data-photo-group": "compare-" + report.id, "data-photo-alt": "Report " + report.id },
+                el("img", { src: report.images[0], alt: "Photo of report " + report.id }))
+            : el("div", { class: "rp-no-photo rp-compare-photo" }, icon("bi-image"), "No photo was attached.");
+        const morePhotos = report.images.length > 1
+            ? el("p", { class: "cs-subtle rp-more-photos" }, report.images.slice(1).map((src, i) => el("a", {
+                href: src, target: "_blank", rel: "noopener", "data-photo-view": "", "data-photo-group": "compare-" + report.id,
+                "data-photo-alt": "Report " + report.id
+            }, "Photo " + (i + 2))))
+            : null;
+        const roleTag = report.isSuggestedMain
+            ? el("span", { class: "rp-role-tag is-suggested" }, icon("bi-star"), "Suggested main report")
+            : null;
+
+        return el("article", { class: "rp-compare-column", "data-compare-column": report.id },
+            el("header", { class: "rp-compare-head" },
+                el("strong", { text: "Report " + report.id }), badge(report.status), roleTag),
+            photo, morePhotos,
+            el("dl", { class: "rp-compare-facts" },
+                compareFact("Type of issue", report.category),
+                compareFact("Title", report.title),
+                compareFact("Description", report.description),
+                compareFact("Location", report.address),
+                compareFact("Date reported", report.date + (report.ago ? " (" + report.ago + ")" : "")),
+                compareFact("Reported by", report.resident),
+                report.timeline ? compareFact("Target date", report.timeline) : null),
+            el("button", { type: "button", class: "cs-btn cs-btn-ghost cs-btn-sm", "data-compare-view": report.id },
+                icon("bi-box-arrow-in-right"), "Open this report"));
+    }
+
+    async function showCompareColumns() {
+        const chosen = [...compareChoices.querySelectorAll("input:checked")].map((input) => input.value);
+        if (!chosen.length) {
+            compareColumns.replaceChildren(el("p", { class: "cs-subtle rp-compare-empty", text: "Choose at least one report above." }));
+            return;
+        }
+        const missing = chosen.filter((id) => !reports[id]);
+        if (missing.length) {
+            compareColumns.replaceChildren(el("div", { class: "rp-loading", role: "status" },
+                el("span", { class: "rp-spinner", "aria-hidden": "true" }), "Loading reports…"));
+            try {
+                await Promise.all(missing.map((id) => fetchReport(id)));
+            } catch (error) {
+                compareColumns.replaceChildren(el("div", { class: "cs-alert cs-alert-error" }, icon("bi-exclamation-circle-fill"),
+                    el("div", { class: "cs-alert-body" }, error.message)));
+                return;
+            }
+        }
+        // Still the same choice (the admin may have clicked again meanwhile).
+        const now = [...compareChoices.querySelectorAll("input:checked")].map((input) => input.value);
+        if (now.join() !== chosen.join()) return;
+        compareColumns.replaceChildren(...chosen.filter((id) => reports[id]).map((id) => compareColumn(reports[id])));
+        compareChoices.querySelectorAll("label").forEach((label) => {
+            const id = label.querySelector("input").value;
+            if (reports[id]) label.querySelector("span").textContent = id + " · " + reports[id].category;
+        });
+        if (chosen.length < 2) compareColumns.append(el("p", { class: "cs-subtle rp-compare-empty", text: "Choose another report to compare." }));
+    }
+
+    function openCompare(report) {
+        const group = [report.id, ...(report.duplicateOthers || [])];
+        const others = otherGroupReports(group);
+        const choice = (id, checked) => {
+            const known = reports[id];
+            return el("label", { class: "rp-compare-choice" },
+                el("input", { type: "checkbox", value: id, checked: checked ? "" : null }),
+                el("span", { text: id + (known ? " · " + known.category : "") }));
+        };
+        compareChoices.replaceChildren(...[
+            el("span", { class: "rp-compare-choice-label", text: "Same group:" }), group.map((id) => choice(id, true)),
+            others.length ? el("span", { class: "rp-compare-choice-label", text: "Other possible duplicates:" }) : null,
+            others.map((id) => choice(id, false))
+        ].flat().filter(Boolean));
+        CS.openModal(compareModal);
+        showCompareColumns();
+    }
+
+    if (compareModal) {
+        compareChoices.addEventListener("change", showCompareColumns);
+        compareColumns.addEventListener("click", (event) => {
+            const view = event.target instanceof Element && event.target.closest("[data-compare-view]");
+            if (!view) return;
+            CS.closeModal(compareModal);
+            showDetails(view.dataset.compareView);
+        });
+        document.addEventListener("click", (event) => {
+            const link = event.target instanceof Element && event.target.closest("a[data-compare]");
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+            const report = reports[link.dataset.compare];
+            if (!report) return; // keep the normal link
+            event.preventDefault();
+            openCompare(report);
+        });
     }
 
     /* ----------------------------------------------------- download form */

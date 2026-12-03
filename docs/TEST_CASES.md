@@ -4,7 +4,7 @@ Dec 3, 2026 · Admin website
 
 ## How to use this document
 
-There are 113 manual test cases covering every feature added to the CitiSense admin website in November and December 2026. Run each one, write what happened in **Actual result**, and set **Status** to Pass, Fail or Blocked.
+There are 122 manual test cases covering every feature added to the CitiSense admin website in November and December 2026. Run each one, write what happened in **Actual result**, and set **Status** to Pass, Fail or Blocked.
 
 **Before testing, prepare:**
 
@@ -14,7 +14,7 @@ There are 113 manual test cases covering every feature added to the CitiSense ad
 - **Data:** reports in every status (Pending, In Progress, Overdue, Resolved, Rejected); 2–3 Pending reports of the same type within about 60 m of each other (so they appear on Possible Duplicates); a Resolved report with resident feedback; an announcement with a resident's comment and a reply; a Messages conversation with Resident A; a Blocked Drainage report; reports on at least 3 different days in one month (for Download Summary); a second browser or phone with the CitiSense app to post comments, messages and feedback while the admin site is open.
 - **Backend:** the latest admin website deployed, and the scheduled Overdue check set up (php cron/check_overdue.php every 5 minutes, see REDESIGN_NOTES.md).
 
-**Columns:** ID, Scenario, Steps, Expected result, Actual result, Status. IDs are grouped by feature (VW = View, DP = duplicates, TZ = time zone, MP = Issue Map, AD = admin account, UI = layout, DT = duplicate dates, OD = Overdue, CT = counts, NW = new reports, BN = bans, RR = resident records, OT = other features, LC = live counters, FM = full map, AC = announcement comments, FB = feedback list, DS = Download Summary, PU = pop-ups and photos), so a failed case can be referenced in a bug report.
+**Columns:** ID, Scenario, Steps, Expected result, Actual result, Status. IDs are grouped by feature (VW = View, DP = duplicates, TZ = time zone, MP = Issue Map, AD = admin account, UI = layout, DT = duplicate dates, OD = Overdue, CT = counts, NW = new reports, BN = bans, RR = resident records, OT = other features, LC = live counters, FM = full map, AC = announcement comments, FB = feedback list, DS = Download Summary, PU = pop-ups and photos, CP = compare side by side, AN = Analytics chart), so a failed case can be referenced in a bug report.
 
 **Useful SQL** (run on the test database in phpMyAdmin or MySQL Workbench; dates in the database are UTC):
 
@@ -298,7 +298,30 @@ Dialogs are centred boxes; report photos open in an overlay on the same page.
 | PU-03 | Report photo overlay | Report details › click the main photo, then Photo 2. Use the arrows, click outside, press Escape. Ctrl/Cmd-click a photo. | The photo opens over the page with correct proportions, inside the screen; arrows switch photos; each way closes it. Ctrl/Cmd-click opens a new tab. | | |
 | PU-04 | Photos on Possible Duplicates | Possible Duplicates › click a report photo. | It opens in the same overlay. | | |
 
-## 19. Everything else still works
+## 19. Compare possible duplicates side by side
+
+In a possible duplicate's details, "Compare them side by side" opens a window with one column per chosen report.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| CP-01 | Open the comparison | Possible Duplicates › View Report on a report in a group › Compare them side by side. | A window opens over the page (same address). All reports of that group are ticked and each has a column: photo, status, type of issue, title, description, location, date reported, reported by (and target date if set). | | |
+| CP-02 | Choose reports | Untick one report; tick a report under "Other possible duplicates"; untick all. | Its column disappears / appears. With none ticked: "Choose at least one report above." | | |
+| CP-03 | Many reports | Tick 5 or more reports, at 1440 px and on a phone. | Columns keep their width; the row scrolls sideways; the page itself does not scroll sideways. | | |
+| CP-04 | Photos | Click a photo in a column, then "Photo 2" if shown. Press Escape. | The photo opens in the overlay; Escape closes only the photo. | | |
+| CP-05 | Close and back | Close with the X, with "Back to the report" and with Escape. Then reopen and click "Open this report" in another column. | Each closes the window and the report's details are still open. "Open this report" shows that report's details. | | |
+| CP-06 | From other pages | Reports › View a report marked "This may be a duplicate" › Compare them side by side. | The same window opens on the Reports page with the group's reports. | | |
+
+## 20. Analytics: reports over time by status
+
+Analytics › Reports over time follows the Status filter.
+
+| ID | Scenario | Steps | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| AN-01 | All statuses | Analytics with Status = All statuses. | Lines for All reports, Pending, In Progress, Resolved and Overdue, as before. | | |
+| AN-02 | One status | Status = In Progress › Apply. Repeat for Pending, Resolved and Overdue. | Only that status's line, in its usual colour (same as its badge), with only its name in the legend, and the text "Number of In Progress reports submitted each day." | | |
+| AN-03 | With dates | Choose a status and a date range › Apply. | Only that status's line, only within the dates; the filters keep their values. | | |
+
+## 21. Everything else still works
 
 Existing features should work as before.
 

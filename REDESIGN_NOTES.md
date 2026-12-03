@@ -602,3 +602,16 @@ No database table or column was changed.
   (`admin/export_reports.php`). The file shows "Custom Date Range" with the chosen dates.
 * Missing dates or an end date before the start date: a message in the dialog and no download. The server
   checks the same and answers with a clear message.
+
+## Compare side by side, Analytics status chart (3 Dec 2026)
+* **Compare them side by side** (details panel of a possible duplicate, on every page with the panel) now
+  opens a window over the page instead of going to another page: one column per chosen report (photo,
+  status, type, title, description, location, date reported, resident, target date). All reports of the
+  group are chosen at first; on Possible Duplicates the reports of other groups can be added. Many columns
+  scroll sideways. Close / Back to the report / Escape return to the details; "Open this report" shows
+  another report's details. The data comes from report_details.php (as the panel); no new endpoint.
+* **Analytics › Reports over time**: with a status chosen in the filters, only that status's line is drawn
+  (no "All reports" line), with its legend and subtitle. The status colours now come from the site's colour
+  tokens (--cs-pending, --cs-progress, --cs-resolved, --cs-overdue); Pending was a slightly lighter orange
+  in this chart only.
+* `$csAssetVersion` 2.6 so browsers load the new scripts and styles.
