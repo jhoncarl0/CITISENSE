@@ -545,7 +545,8 @@ include __DIR__ . "/partial/head.php";
                         <?php foreach ($passwordFields as [$id, $name, $label, $autocomplete, $hint]): ?>
                             <div class="cs-field">
                                 <label class="cs-label" for="<?= $id ?>"><?= $label ?></label>
-                                <div class="set-password-input">
+                                <div class="cs-input-icon set-password-input">
+                                    <i class="bi bi-lock" aria-hidden="true"></i>
                                     <input
                                         id="<?= $id ?>"
                                         type="password"
@@ -556,7 +557,7 @@ include __DIR__ . "/partial/head.php";
                                         <?= $name === "new_password" ? 'data-password-rules data-confirm="confirmPassword" data-email="' . e((string) ($admin["email"] ?? "")) . '"' : "" ?>
                                         required
                                     >
-                                    <button type="button" class="set-show-password" data-toggle-password="<?= $id ?>" aria-pressed="false">
+                                    <button type="button" class="set-show-password" data-toggle-password="<?= $id ?>" aria-controls="<?= $id ?>" aria-pressed="false">
                                         <i class="bi bi-eye" aria-hidden="true"></i>
                                         <span>Show</span>
                                     </button>
@@ -586,6 +587,7 @@ include __DIR__ . "/partial/head.php";
 
 <?php include __DIR__ . "/partial/scripts.php"; ?>
 <script src="../js/password-rules.js?v=<?= $csAssetVersion ?? "2.0" ?>"></script>
+<script src="../js/password-toggle.js?v=<?= $csAssetVersion ?? "2.0" ?>"></script>
 
 <script>
 (() => {
@@ -648,18 +650,6 @@ include __DIR__ . "/partial/head.php";
     document.getElementById("pictureForm").addEventListener("submit", () => {
         save.disabled = true;
         save.textContent = "Uploading…";
-    });
-
-    // Show / hide password buttons
-    document.querySelectorAll("[data-toggle-password]").forEach((button) => {
-        button.addEventListener("click", () => {
-            const input = document.getElementById(button.dataset.togglePassword);
-            const show = input.type === "password";
-            input.type = show ? "text" : "password";
-            button.setAttribute("aria-pressed", show ? "true" : "false");
-            button.querySelector("i").className = "bi " + (show ? "bi-eye-slash" : "bi-eye");
-            button.querySelector("span").textContent = show ? "Hide" : "Show";
-        });
     });
 
     const passwordForm = document.getElementById("passwordForm");

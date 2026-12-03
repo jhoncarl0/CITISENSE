@@ -296,14 +296,28 @@ include __DIR__ . "/partial/head.php";
                     <input type="hidden" name="action" value="reset">
                     <div class="cs-field">
                         <label class="cs-label" for="newPassword">New password</label>
-                        <input type="password" id="newPassword" name="new_password" class="cs-input"
-                               minlength="<?= CS_PASSWORD_MIN ?>" maxlength="<?= CS_PASSWORD_MAX ?>" autocomplete="new-password" required autofocus
-                               data-password-rules data-confirm="confirmPassword" data-email="<?= csEscape($state["email"]) ?>">
+                        <div class="cs-input-icon login-password">
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                            <input type="password" id="newPassword" name="new_password" class="cs-input"
+                                   minlength="<?= CS_PASSWORD_MIN ?>" maxlength="<?= CS_PASSWORD_MAX ?>" autocomplete="new-password" required autofocus
+                                   data-password-rules data-confirm="confirmPassword" data-email="<?= csEscape($state["email"]) ?>">
+                            <button type="button" class="login-toggle-password" data-toggle-password="newPassword" aria-controls="newPassword" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                                <span>Show</span>
+                            </button>
+                        </div>
                     </div>
                     <div class="cs-field">
                         <label class="cs-label" for="confirmPassword">Type the new password again</label>
-                        <input type="password" id="confirmPassword" name="confirm_password" class="cs-input"
-                               maxlength="<?= CS_PASSWORD_MAX ?>" autocomplete="new-password" required>
+                        <div class="cs-input-icon login-password">
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                            <input type="password" id="confirmPassword" name="confirm_password" class="cs-input"
+                                   maxlength="<?= CS_PASSWORD_MAX ?>" autocomplete="new-password" required>
+                            <button type="button" class="login-toggle-password" data-toggle-password="confirmPassword" aria-controls="confirmPassword" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                                <span>Show</span>
+                            </button>
+                        </div>
                     </div>
                     <button type="submit" class="cs-btn cs-btn-primary cs-btn-block" data-busy="Saving…">Save New Password</button>
                 </form>
@@ -317,6 +331,7 @@ include __DIR__ . "/partial/head.php";
 </main>
 
 <script src="../js/password-rules.js?v=<?= $csAssetVersion ?>"></script>
+<script src="../js/password-toggle.js?v=<?= $csAssetVersion ?>"></script>
 <script>
 // Avoid double clicks while the request is being sent.
 document.querySelectorAll("form [data-busy]").forEach(function (button) {

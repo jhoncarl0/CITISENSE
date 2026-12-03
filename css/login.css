@@ -533,6 +533,11 @@
 
 /* Forgot password page --------------------------------------------------- */
 
+/* Log in page: "Forgot your password?" lines up with the right edge of the fields (all screen sizes). */
+.login-help.login-forgot {
+    justify-content: flex-end;
+}
+
 .login-help a {
     display: inline-flex;
     align-items: center;

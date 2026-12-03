@@ -48,6 +48,12 @@
 
 /* Profile */
 
+/* The Profile picture and Account information cards share a row: same height. */
+.set-grid > .set-profile,
+.set-grid > .set-profile + .cs-card {
+    align-self: stretch;
+}
+
 .set-profile-row {
     display: flex;
     align-items: center;
@@ -204,6 +210,39 @@
 
 .set-show-password:hover {
     background: var(--cs-primary-softer);
+}
+
+/* Side by side (wide screens): the picture and name are centred in the
+   card and the picture buttons sit at the bottom, using the card's height. */
+@media (min-width: 1101px) {
+    .set-profile {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .set-profile > .cs-card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .set-profile-row {
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 18px;
+        text-align: center;
+    }
+
+    .set-avatar {
+        width: 136px;
+        height: 136px;
+        font-size: 44px;
+    }
+
+    .set-picture-actions {
+        justify-content: center;
+    }
 }
 
 @media (max-width: 1100px) {

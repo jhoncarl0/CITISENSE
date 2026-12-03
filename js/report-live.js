@@ -1,13 +1,14 @@
 /* ==========================================================================
    CitiSense Admin — live report counts
    --------------------------------------------------------------------------
-   Every minute (and when the tab becomes visible again) asks
+   Every 20 seconds (and when the tab becomes visible again) asks
    report_counts.php for the current counts. That request also runs the
    automatic Overdue check on the server. Then it updates, without a reload:
      [data-live-count="key"]   the number (keys: total, new, pending,
                                in-progress, overdue, resolved, rejected,
                                duplicates; menu badges also comments,
-                               messages, feedback, possibleDuplicates)
+                               messages, feedback, possibleDuplicates;
+                               Residents page: residents, banned)
      [data-live-show="key"]    shown only when that count is above 0
      [data-live-hide="key"]    hidden when that count is above 0
      [data-live-plural="key"]  data-one / data-many text
@@ -22,15 +23,16 @@
    event "cs:live-data" (js/announcements.js updates its "N new" badges and
    open comment lists from it). Pages can push a fresher number with
    CitiSense.applyLiveCounts({ comments: 2 }) and ask for a check now with
-   CitiSense.checkLive(). On the Announcements page the check runs every
-   20 seconds, elsewhere every minute.
+   CitiSense.checkLive(). The check runs every 20 seconds on every page.
+   The "new" (Reports) and "possibleDuplicates" numbers only go up here; they
+   go down only after the administrator acts on a report (page reload).
    ========================================================================== */
 
 (function () {
     "use strict";
 
-    const onAnnouncements = /\/announcements\.php$/.test(window.location.pathname);
-    const INTERVAL = onAnnouncements ? 20000 : 60000;
+    const INTERVAL = 20000;
+    const ONLY_UP = ["new", "possibleDuplicates"];
     const source = document.getElementById("csReportCounts");
     let known = null;
     try {
@@ -65,6 +67,22 @@
             const value = counts[el.dataset.livePlural];
             if (typeof value === "number") el.textContent = value === 1 ? el.dataset.one : el.dataset.many;
         });
+    }
+
+    /*
+     * New reports and possible duplicates only go UP automatically. They go
+     * down when the administrator acts on a report (the page then reloads
+     * with the new numbers), never by themselves (e.g. when the automatic
+     * Overdue check changes a Pending report).
+     */
+    function keepOnlyUp(before, next) {
+        const result = Object.assign({}, next);
+        ONLY_UP.forEach((key) => {
+            if (typeof before[key] === "number" && typeof result[key] === "number") {
+                result[key] = Math.max(before[key], result[key]);
+            }
+        });
+        return result;
     }
 
     function changed(a, b) {
@@ -115,7 +133,7 @@
             if (!data || !data.success || !data.counts) return;
 
             const before = known;
-            known = data.counts;
+            known = keepOnlyUp(before, data.counts);
             apply(known);
             document.dispatchEvent(new CustomEvent("cs:live-data", { detail: data }));
 
@@ -138,7 +156,7 @@
     /* A page knows a fresher number (e.g. comments just viewed): show it at once. */
     window.CitiSense = window.CitiSense || {};
     window.CitiSense.applyLiveCounts = function (partial) {
-        known = Object.assign({}, known, partial || {});
+        known = keepOnlyUp(known, Object.assign({}, known, partial || {}));
         apply(known);
     };
     window.CitiSense.checkLive = function () {

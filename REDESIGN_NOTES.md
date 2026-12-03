@@ -619,3 +619,18 @@ No database table or column was changed.
 ## Top bar on smaller screens (3 Dec 2026)
 * Tablets and phones (1024 px and narrower): the Menu button is on the left and CitiSense on the right
   (one CSS `order` rule on `.cs-topbar .cs-brand`). The menu itself is unchanged. `$csAssetVersion` 2.7.
+
+## Live counters every 20 seconds; Reports and Possible Duplicates only go up (3 Dec 2026)
+* `js/report-live.js` checks the counts every 20 seconds on every page (was 1 minute outside Announcements).
+* The Reports "new" number (menu badge, Dashboard box) and the Possible Duplicates badge only go UP
+  automatically. They go down only when the administrator acts on a report (the page reloads with the new
+  numbers), never by themselves, e.g. not when the automatic Overdue check changes a Pending report.
+  `$csAssetVersion` 2.8.
+
+## Settings cards, password fields, login link, Residents counters (Dec 2026)
+
+- **Settings:** the Profile picture and Account information cards are the same height when they sit side by side (wider than 1100 px). In the profile card the picture, name, email and role are centred, and the picture buttons sit at the bottom. Narrower screens keep the earlier stacked layout. Only `css/settings.css` changed.
+- **Show / hide password:** one script, `js/password-toggle.js` (`[data-toggle-password="inputId"]`), is used by Log in, Forgot password (New password + Type it again) and Settings (all three fields). It replaces the two copies that were inline in `login.php` and `settings.php`. Every password field now looks like the login one: a lock icon on the left, and "Show"/"Hide" with an eye icon on the right. Validation and the password rules are unchanged.
+- **Log in:** "Forgot your password?" is right-aligned with the fields (`.login-help.login-forgot`). The "Back to log in" link on the Forgot password page is unchanged.
+- **Residents counters:** "N active residents" and the Residents / Banned Users tab counts refresh every 20 seconds through the existing live check (`admin/report_counts.php` → `counts.residents`, `counts.banned`; `data-live-count` in `users.php`). No extra request or timer. The count query is now a single function, `csResidentCounts()` (partial/bans.php), used by both. The list itself still updates on reload.
+- Announcements, Resident Feedback, Reports and Possible Duplicates already check every 20 seconds (earlier change). The Reports and Possible Duplicates badges only go up automatically, and go down after an admin action.
