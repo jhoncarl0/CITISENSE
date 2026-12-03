@@ -593,3 +593,12 @@ No database table or column was changed.
 * When new or updated feedback arrives while the Feedback page is open (and in front of the administrator),
   the list and the summary numbers are loaded again without reloading. This counts as seeing it, like
   opening the page, so the menu badge goes back to 0. Items already tagged New / Updated keep their tag.
+
+## Custom date range for Download Summary (3 Dec 2026)
+* The Download Summary dialog (Reports page) has a new "Custom date range" choice in the Time period list.
+  Choosing it shows a Start date and an End date; the other periods work exactly as before (no dates sent).
+* The summary uses only reports from the start of the start date to the end of the end date (Philippine
+  time), through the same filter, counting rules and PDF / Word / CSV layouts as the other periods
+  (`admin/export_reports.php`). The file shows "Custom Date Range" with the chosen dates.
+* Missing dates or an end date before the start date: a message in the dialog and no download. The server
+  checks the same and answers with a clear message.

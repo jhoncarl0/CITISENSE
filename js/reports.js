@@ -778,7 +778,47 @@
 
     const downloadForm = document.getElementById("downloadReportForm");
     if (downloadForm) {
-        downloadForm.addEventListener("submit", () => {
+        /* "Custom date range": a start and an end date (the end not before the start). */
+        const periodSelect = document.getElementById("reportPeriod");
+        const customRange = downloadForm.querySelector("[data-custom-range]");
+        const rangeError = downloadForm.querySelector("[data-range-error]");
+        const startInput = document.getElementById("downloadStart");
+        const endInput = document.getElementById("downloadEnd");
+
+        const rangeProblem = () => {
+            if (periodSelect.value !== "custom") return "";
+            if (!startInput.value || !endInput.value) return "Please choose both a start date and an end date.";
+            if (endInput.value < startInput.value) return "The end date cannot be earlier than the start date.";
+            return "";
+        };
+        const showRangeProblem = (problem) => {
+            rangeError.hidden = problem === "";
+            rangeError.querySelector(".cs-alert-body").textContent = problem;
+            endInput.setAttribute("aria-invalid", problem && startInput.value && endInput.value ? "true" : "false");
+        };
+
+        periodSelect.addEventListener("change", () => {
+            const custom = periodSelect.value === "custom";
+            customRange.hidden = !custom;
+            // Hidden dates are not sent, so the other periods work exactly as before.
+            startInput.disabled = endInput.disabled = !custom;
+            showRangeProblem("");
+        });
+        [startInput, endInput].forEach((input) => input.addEventListener("change", () => {
+            if (!rangeError.hidden) showRangeProblem(rangeProblem());
+        }));
+        const downloadModal = document.getElementById("downloadReportModal");
+        if (downloadModal) downloadModal.addEventListener("cs:modal-closed", () => showRangeProblem(""));
+
+        downloadForm.addEventListener("submit", (event) => {
+            const problem = rangeProblem();
+            if (problem) {
+                event.preventDefault();
+                showRangeProblem(problem);
+                (startInput.value ? endInput : startInput).focus();
+                return;
+            }
+            showRangeProblem("");
             setTimeout(() => {
                 CS.closeModal("downloadReportModal");
                 CS.toast("Your file is being prepared. It will download shortly.", "info");

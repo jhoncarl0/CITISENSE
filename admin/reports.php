@@ -591,7 +591,23 @@ include __DIR__ . "/partial/head.php";
                         <option value="3months">Last 3 months</option>
                         <option value="6months">Last 6 months</option>
                         <option value="year">Last 12 months</option>
+                        <option value="custom">Custom date range</option>
                     </select>
+                </div>
+                <!-- Custom date range: shown (and required) only when "Custom date range" is chosen. -->
+                <div class="rp-search-row" data-custom-range hidden>
+                    <div class="cs-field">
+                        <label class="cs-label" for="downloadStart">Start date</label>
+                        <input type="date" id="downloadStart" name="start_date" class="cs-input" max="<?= date("Y-m-d") ?>" disabled>
+                    </div>
+                    <div class="cs-field">
+                        <label class="cs-label" for="downloadEnd">End date</label>
+                        <input type="date" id="downloadEnd" name="end_date" class="cs-input" max="<?= date("Y-m-d") ?>" disabled>
+                    </div>
+                </div>
+                <div class="cs-alert cs-alert-error" data-range-error role="alert" hidden>
+                    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                    <div class="cs-alert-body"></div>
                 </div>
                 <div class="cs-field">
                     <label class="cs-label" for="reportFormat">File type</label>
