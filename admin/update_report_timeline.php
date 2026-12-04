@@ -572,16 +572,26 @@ try {
     |--------------------------------------------------------------------------
     */
     // Every report whose date changed here passes it on to its confirmed duplicates.
+    // The duplicates that share this date: the rest of the Original's cycle and
+    // the confirmed (linked) duplicates (used for the message below).
+    $duplicateIDs = [];
+    foreach ($cycle["reports"] as $cycleReport) {
+        $duplicateIDs[(string) $cycleReport["reportID"]] = true;
+    }
     $syncedMains = [];
     foreach (array_merge([$reportID], array_map(static fn($r) => (string) $r["reportID"], $cycle["reports"])) as $mainID) {
         if (isset($syncedMains[$mainID])) {
             continue;
         }
         $syncedMains[$mainID] = true;
+        foreach (csLinkedDuplicatesOf($conn, $mainID) as $linkedID) {
+            $duplicateIDs[$linkedID] = true;
+        }
         foreach (csSyncLinkedDuplicates($conn, $barangayID, $mainID, $adminID) as $linkedID) {
             $updatedStatusReportIDs[] = $linkedID;
         }
     }
+    unset($duplicateIDs[$reportID], $duplicateIDs[(string) $original["reportID"]]);
 
     /*
     |--------------------------------------------------------------------------
@@ -593,7 +603,10 @@ try {
 
     timelineJsonResponse(200, [
         "success" => true,
-        "message" => "The Original Report and its Duplicate Reports have been updated.",
+        // Mention duplicates only when the report has some.
+        "message" => $duplicateIDs
+            ? "The Original Report and its Duplicate Reports have been updated."
+            : "Report " . $reportID . " has been updated.",
         "reportID" => $reportID,
         "statusID" => $originalStatusID === "STAT004"
             ? "STAT002"
