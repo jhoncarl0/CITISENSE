@@ -498,11 +498,7 @@ include __DIR__ . "/partial/head.php";
                             <?php if ($info["duplicateGroup"] !== ""): /* a suggestion only, not a confirmed relationship */ ?>
                                 <a class="rp-dup-tag" href="possible_duplicates.php?from=<?= csEscape(rawurlencode($id)) ?>#group-<?= csEscape($info["duplicateGroup"]) ?>">
                                     <i class="bi bi-files" aria-hidden="true"></i>
-                                    <?php if ($info["isSuggestedMain"]): ?>
-                                        Possible duplicates to review: <?= csEscape(implode(", ", array_slice($info["duplicateOthers"], 0, 3))) ?><?= count($info["duplicateOthers"]) > 3 ? " +" . (count($info["duplicateOthers"]) - 3) . " more" : "" ?>
-                                    <?php else: ?>
-                                        Possible duplicate of <?= csEscape(implode(", ", array_slice($info["duplicateOthers"], 0, 3))) ?><?= count($info["duplicateOthers"]) > 3 ? " +" . (count($info["duplicateOthers"]) - 3) . " more" : "" ?> · not confirmed
-                                    <?php endif; ?>
+                                    <span class="rp-dup-text"><?php if ($info["isSuggestedMain"]): ?>Possible duplicates to review: <?= csEscape(implode(", ", array_slice($info["duplicateOthers"], 0, 3))) ?><?= count($info["duplicateOthers"]) > 3 ? " +" . (count($info["duplicateOthers"]) - 3) . " more" : "" ?><?php else: ?>Possible duplicate of <?= csEscape(implode(", ", array_slice($info["duplicateOthers"], 0, 3))) ?><?= count($info["duplicateOthers"]) > 3 ? " +" . (count($info["duplicateOthers"]) - 3) . " more" : "" ?> · not confirmed<?php endif; ?></span>
                                     <span class="rp-dup-review">Review</span>
                                 </a>
                             <?php endif; ?>
