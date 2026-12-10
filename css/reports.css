@@ -541,7 +541,11 @@
     .rp-search-buttons {
         grid-column: 1 / -1;
     }
+}
 
+/* Narrower screens: the buttons go under the report, so the details and the
+   possible-duplicate note keep the full width instead of being squeezed. */
+@media (max-width: 1200px) {
     .rp-item {
         flex-wrap: wrap;
     }
@@ -751,8 +755,8 @@
 .rp-dup-tag {
     display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 6px;
+    max-width: 100%;
     margin-top: 8px;
     padding: 5px 6px 5px 12px;
     border-radius: var(--cs-radius-pill);
@@ -763,7 +767,18 @@
     text-decoration: none;
 }
 
+/* Icon and "Review" stay beside the text; only the text wraps when the row is narrow. */
+.rp-dup-tag > i,
 .rp-dup-review {
+    flex-shrink: 0;
+}
+
+.rp-dup-text {
+    min-width: 0;
+}
+
+.rp-dup-review {
+    white-space: nowrap;
     padding: 2px 10px;
     border-radius: var(--cs-radius-pill);
     background: #fff;

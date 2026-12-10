@@ -634,3 +634,8 @@ No database table or column was changed.
 - **Log in:** "Forgot your password?" is right-aligned with the fields (`.login-help.login-forgot`). The "Back to log in" link on the Forgot password page is unchanged.
 - **Residents counters:** "N active residents" and the Residents / Banned Users tab counts refresh every 20 seconds through the existing live check (`admin/report_counts.php` → `counts.residents`, `counts.banned`; `data-live-count` in `users.php`). No extra request or timer. The count query is now a single function, `csResidentCounts()` (partial/bans.php), used by both. The list itself still updates on reload.
 - Announcements, Resident Feedback, Reports and Possible Duplicates already check every 20 seconds (earlier change). The Reports and Possible Duplicates badges only go up automatically, and go down after an admin action.
+
+## Reports list: possible-duplicate note layout (Dec 2026)
+
+- The "Possible duplicate of …" / "Possible duplicates to review: …" note no longer breaks into separate lines for the icon, the text and "Review". The text is in its own `.rp-dup-text` span. Only the text may wrap; the icon and "Review" stay beside it.
+- Between 901 and 1200 px the Accept / Reject / View buttons move under the report, the same layout tablets already used (rule moved from the 900 px block to a 1200 px block). The report details and the note keep the full width. Phones are unchanged.
